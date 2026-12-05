@@ -104,11 +104,35 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
     g_fh = h;
 }
 
+/*
+ * FreeIntv's output is quiet: it is all-positive (a square wave from 0 up, so half the range
+ * is a DC offset) and it is averaged with the Intellivoice channel, which halves it again even
+ * when there is no voice. One PSG channel at full volume peaks at only 5461 of 32767.
+ * So: remove the DC offset (one-pole high-pass, ~5 Hz) and apply a fixed gain, clamped.
+ * GUESS: x4 (+12 dB) puts one full channel at about -9.5 dBFS and leaves room for the
+ * rare moments when all three channels play loud. Tune by ear on the Thor.
+ */
+#define AUDIO_GAIN 4
+static float g_dc_in, g_dc_out;
+static int g_clips;   /* clamped samples since the last stats line */
+
+static inline int16_t audio_boost(int16_t x)
+{
+    float y = (float)x - g_dc_in + 0.9993f * g_dc_out;   /* 1 - 2*pi*5/44100 */
+    g_dc_in = (float)x;
+    g_dc_out = y;
+    int v = (int)(y * AUDIO_GAIN);
+    if (v > 32767 || v < -32768) g_clips++;
+    return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+}
+
 static void audio_sample_cb(int16_t l, int16_t r)
 {
+    (void)r;   /* FreeIntv is mono: left and right are the same sample */
     if (g_audio_frames < AUDIO_MAX_FRAMES) {
-        g_audio[g_audio_frames * 2] = l;
-        g_audio[g_audio_frames * 2 + 1] = r;
+        int16_t s = audio_boost(l);
+        g_audio[g_audio_frames * 2] = s;
+        g_audio[g_audio_frames * 2 + 1] = s;
         g_audio_frames++;
     }
 }
@@ -299,11 +323,12 @@ static void *emu_thread(void *arg)
 
         if (f - stat_f0 >= 600) {
             int64_t t = now_ns();
-            LOGI("frames %ld, %.2f fps, xruns %d, audio peak %d, samples/frame %zu, state %d", f,
+            LOGI("frames %ld, %.2f fps, xruns %d, audio peak %d, clips %d, samples/frame %zu, state %d", f,
                  (f - stat_f0) * 1e9 / (double)(t - stat_t0),
-                 g_stream ? AAudioStream_getXRunCount(g_stream) : -1, g_peak, g_audio_frames,
+                 g_stream ? AAudioStream_getXRunCount(g_stream) : -1, g_peak, g_clips, g_audio_frames,
                  g_stream ? AAudioStream_getState(g_stream) : -1);
             g_peak = 0;
+            g_clips = 0;
             stat_t0 = t;
             stat_f0 = f;
         }
@@ -329,6 +354,7 @@ JNIEXPORT jboolean JNICALL JNIFN(load)(JNIEnv *env, jclass cls, jstring jsys, js
     retro_set_audio_sample_batch(audio_batch_cb);
     retro_set_input_poll(input_poll_cb);
     retro_set_input_state(input_state_cb);
+    g_dc_in = g_dc_out = 0.0f;
     retro_init();
 
     struct retro_game_info info = { .path = rom, .data = NULL, .size = 0, .meta = NULL };
