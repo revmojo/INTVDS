@@ -55,5 +55,8 @@ Keypad screen: 12 keys, P1/P2 switch (moves gamepad and keypad together), Pause.
 Scraping: in the library, Back › Scrape art & info downloads box art (or the title screen) and
 game info (year, publisher, genre, players) from libretro's public databases, no account
 needed. Games are matched by checksum (file name as a fallback). Results are kept in app
-storage; covers in the box art folder take priority over scraped ones. The selected game's
-info shows on the bottom screen.
+storage; covers in the box art folder take priority over scraped ones. It also gets each game's title screen and a gameplay screenshot (shown on the bottom
+screen with the info) and finds its manual in the Internet Archive's Intellivision manuals
+collection. Manuals: Y in the library, or Manual in the menu (also during a game, which pauses).
+The PDF downloads the first time and is kept; the viewer shows a page or two-page spread at a
+time (d-pad or L1/R1 or tap to turn, B to close).

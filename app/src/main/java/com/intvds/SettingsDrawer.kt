@@ -72,6 +72,8 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
                 textSize = 22f
                 setTextColor(CREAM)
                 gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(28, 0, 28, 0)
                 setOnClickListener { pick(i) }
             }

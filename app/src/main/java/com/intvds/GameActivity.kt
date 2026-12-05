@@ -38,6 +38,15 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private var selectedEntry: Folders.Entry? = null
     /** Name of the running game, for its save state file. */
     private var currentGame: String? = null
+    /** File name of the running game in the game folder (for its scraped info and manual). */
+    private var currentFile: String? = null
+    /** Title screen and screenshot of the selected game, if scraped. */
+    var selectedScreens: List<android.net.Uri> = emptyList()
+        private set
+    /** Whether the selected game has a manual to show. */
+    val selectedHasManual get() = selectedEntry?.let { scrapedInfo[it.name]?.manual } != null
+    private var manualView: ManualView? = null
+    val manualOpen get() = manualView != null
     private var keypadDisplayId = -1
     private var bottomScreen: BottomScreen? = null
 
@@ -214,6 +223,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     selectedName = Folders.displayName(e)
                     selectedArt = uri
                     selectedInfo = scrapedInfo[e.name]?.line()?.ifEmpty { null }
+                    selectedScreens = Scraper(this).screens(Folders.displayName(e))
                     bottomScreen?.refresh()
                 }
                 library = view
@@ -243,6 +253,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (rom == null) { showNotice("Couldn't read the game", entry.name); return }
         // Named after the file in the game folder (the .zip, if zipped), like RetroArch.
         currentGame = Folders.displayName(entry)
+        currentFile = entry.name
         start(bios, rom)
     }
 
@@ -288,7 +299,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         super.onResume()
         resumed = true
         hideSystemBars()
-        if (running && !menuOpen) Native.setPaused(false)
+        if (running && !menuOpen && !manualOpen) Native.setPaused(false)
         if (running || library != null) showKeypad()
     }
 
@@ -329,6 +340,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     /** Every screen goes under the settings drawer, so the menu can open over any of them. */
     override fun setContentView(view: View) {
         val root = screenRoot ?: FrameLayout(this).also { screenRoot = it; super.setContentView(it) }
+        manualView?.close()
         root.removeAllViews()
         drawer.dismissNow()
         root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -344,10 +356,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (running) {
             items += SettingsDrawer.Item("Resume game") { drawer.close() }
             items += SettingsDrawer.Item("Save state") { saveState() }
-            items += SettingsDrawer.Item(if (currentGame?.let(folders::stateExists) == true) "Load state" else "Load state (none yet)") { loadState() }
+            items += SettingsDrawer.Item(if (currentGame?.let(folders::stateExists) == true) "Load state" else "Load state (empty)") { loadState() }
+            if (currentFile?.let { scrapedInfo[it]?.manual } != null) items += SettingsDrawer.Item("Manual") { openManual() }
             items += SettingsDrawer.Item("Close game") { closeGame() }
         } else {
             items += SettingsDrawer.Item("Back to ${if (library != null) "library" else "setup"}") { drawer.close() }
+            if (library != null && selectedHasManual) items += SettingsDrawer.Item("Manual: ${selectedName?.substringBefore(" (")}") { openManual() }
             if (library != null) items += SettingsDrawer.Item(if (scraping) "Scraping…" else "Scrape art & info") { scrape() }
         }
         items += SettingsDrawer.Item("Folders") { closeGame(toLibrary = false); showSetup() }
@@ -385,6 +399,49 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                 }
             }
         }.start()
+    }
+
+    /**
+     * Shows the running (or, in the library, the selected) game's manual over the top screen,
+     * downloading it the first time. The game stays paused while it is open.
+     */
+    private fun openManual() {
+        drawer.dismissNow()
+        val file = if (running) currentFile else selectedEntry?.name
+        val item = file?.let { scrapedInfo[it]?.manual }
+        if (file == null || item == null) { menuClosed(); return }
+        val base = file.substringBeforeLast('.')
+        val title = base.substringBefore(" (")
+        val scraper = Scraper(this)
+        val have = scraper.manualFile(base)
+        if (have != null) { showManual(have, title); return }
+        toast("Downloading the $title manual…")
+        Thread {
+            val got = scraper.downloadManual(base, item)
+            runOnUiThread {
+                if (got == null) { toast("Couldn't download the manual. Check the Wi-Fi and try again."); menuClosed() }
+                else showManual(got, title)
+            }
+        }.start()
+    }
+
+    private fun showManual(pdf: File, title: String) {
+        val root = screenRoot ?: return
+        if (running) { Controller.releaseAll(); Native.setPaused(true) }
+        val view = try {
+            ManualView(this, pdf, title) { closeManual() }
+        } catch (e: Exception) {
+            Log.e(TAG, "can't open manual", e); pdf.delete()
+            toast("That manual file is damaged; it will download again next time."); menuClosed(); return
+        }
+        manualView = view
+        root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun closeManual() {
+        manualView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        manualView = null
+        menuClosed()
     }
 
     private fun saveState() {
@@ -434,7 +491,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     override fun onBackPressed() = toggleMenu()
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        manualView?.let { return it.handleKey(event) }
         if (menuOpen) return drawer.handleKey(event)
+        if (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && library?.parent != null) {
+            if (event.action == KeyEvent.ACTION_UP && selectedHasManual) openManual()
+            return true
+        }
         // The handheld's Back button (and B outside a game) opens the settings menu.
         if (event.keyCode == KeyEvent.KEYCODE_BACK || (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) toggleMenu()
@@ -461,7 +523,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        (running && !menuOpen && Controller.handleMotion(event)) || super.dispatchGenericMotionEvent(event)
+        (running && !menuOpen && !manualOpen && Controller.handleMotion(event)) || super.dispatchGenericMotionEvent(event)
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =

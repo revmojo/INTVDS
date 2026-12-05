@@ -36,6 +36,14 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         setTextColor(Color.rgb(0xF1, 0xE7, 0xD6))
         setPadding(0, 18, 0, 0)
     }
+    private val shots = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        setPadding(0, 28, 0, 0)
+    }
+    private val shotViews = List(2) {
+        ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true }
+    }
+    private var shownShots: List<Uri> = emptyList()
     private val hint = TextView(context).apply {
         textSize = 22f
         setTextColor(Color.rgb(0xD9, 0xB4, 0x5A))
@@ -53,7 +61,10 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         val col = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(60, 0, 0, 0)
-            addView(title); addView(sub); addView(details); addView(hint)
+            addView(title); addView(sub); addView(details); addView(shots); addView(hint)
+            shotViews.forEachIndexed { i, v ->
+                shots.addView(v, LayoutParams(0, 190, 1f).apply { if (i == 0) marginEnd = 16 })
+            }
         }
         addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.58f))
         setOnClickListener { onPlay() }
@@ -62,7 +73,24 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         show(null, null)
     }
 
-    fun show(name: String?, art: Uri?, info: String? = null) {
+    /** Title screen and gameplay screenshot, under the text. */
+    private fun showShots(list: List<Uri>) {
+        shots.visibility = if (list.isEmpty()) GONE else VISIBLE
+        if (list == shownShots) return
+        shownShots = list
+        shotViews.forEachIndexed { i, v ->
+            v.setImageBitmap(null)
+            val uri = list.getOrNull(i) ?: return@forEachIndexed
+            Thread {
+                val bmp = LibraryView.decodeCover(context, uri, 352, 224)
+                post { if (shownShots == list) v.setImageBitmap(bmp) }
+            }.start()
+        }
+    }
+
+    fun show(name: String?, art: Uri?, info: String? = null, screens: List<Uri> = emptyList(), manual: Boolean = false) {
+        hint.text = "A  or tap here  ·  Play\n" + (if (manual) "Y  ·  Manual\n" else "") + "Back  ·  Menu"
+        showShots(if (name == null) emptyList() else screens)
         details.text = info.orEmpty()
         details.visibility = if (info.isNullOrEmpty()) GONE else VISIBLE
         if (name == null) {
