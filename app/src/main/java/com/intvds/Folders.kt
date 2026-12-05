@@ -17,7 +17,7 @@ import java.util.zip.ZipInputStream
  */
 class Folders(private val context: Context) {
 
-    enum class Kind(val key: String) { BIOS("bios_tree"), ROMS("roms_tree") }
+    enum class Kind(val key: String) { BIOS("bios_tree"), ROMS("roms_tree"), ART("art_tree") }
 
     data class Entry(val name: String, val uri: Uri)
 
@@ -35,8 +35,8 @@ class Folders(private val context: Context) {
         val old = prefs.getString(kind.key, null)?.let(Uri::parse)
         prefs.edit().putString(kind.key, tree.toString()).apply()
         // Let go of the old folder unless the other kind still uses it.
-        val other = prefs.getString(Kind.entries.first { it != kind }.key, null)
-        if (old != null && old != tree && old.toString() != other) {
+        val others = Kind.entries.filter { it != kind }.map { prefs.getString(it.key, null) }
+        if (old != null && old != tree && old.toString() !in others) {
             try {
                 context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: SecurityException) {}
@@ -51,8 +51,11 @@ class Folders(private val context: Context) {
     }
 
     /** Files directly in the folder. GUESS: sub-folders are not searched yet. */
-    fun list(tree: Uri): List<Entry> {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+    fun list(tree: Uri): List<Entry> = children(tree, DocumentsContract.getTreeDocumentId(tree), dirs = false)
+
+    /** Files (or, with dirs = true, sub-folders) inside one folder of a picked tree. */
+    private fun children(tree: Uri, docId: String, dirs: Boolean): List<Entry> {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
         val out = ArrayList<Entry>()
         try {
             context.contentResolver.query(
@@ -61,7 +64,7 @@ class Folders(private val context: Context) {
                 null, null, null
             )?.use { c ->
                 while (c.moveToNext()) {
-                    if (c.getString(2) == Document.MIME_TYPE_DIR) continue
+                    if ((c.getString(2) == Document.MIME_TYPE_DIR) != dirs) continue
                     out += Entry(c.getString(1), DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))
                 }
             }
@@ -90,6 +93,32 @@ class Folders(private val context: Context) {
         return list(tree).filter { it.name.substringAfterLast('.', "").lowercase() in ROM_EXTS + "zip" }
             .filter { it.name.lowercase() !in BIOS_FILES }   // in case both picks are the same folder
             .sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * Box art, keyed by lower-case game name, so "Astrosmash (USA, Europe).png" matches
+     * "Astrosmash (USA, Europe).zip". Anything after "__" is ignored, which covers Cocoon's
+     * "Name__cocoon_edit_....jpg" files. The art folder can be a plain folder of images, or a
+     * scraper media folder: we look for a covers sub-folder (ES-DE "covers", Cocoon "icon"),
+     * also one level down under "intellivision".
+     */
+    fun art(): Map<String, Uri> {
+        val tree = get(Kind.ART) ?: return emptyMap()
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        fun sub(id: String, names: List<String>): String? {
+            val dirs = children(tree, id, dirs = true)
+            return names.firstNotNullOfOrNull { n -> dirs.firstOrNull { it.name.equals(n, ignoreCase = true) } }
+                ?.let { DocumentsContract.getDocumentId(it.uri) }
+        }
+        val dirId = sub(rootId, COVER_DIRS)
+            ?: sub(rootId, listOf("intellivision"))?.let { sub(it, COVER_DIRS) }
+            ?: rootId
+        val out = HashMap<String, Uri>()
+        children(tree, dirId, dirs = false)
+            .filter { it.name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+            .sortedBy { it.name }
+            .forEach { out.putIfAbsent(artKey(it.name.substringBeforeLast('.')), it.uri) }
+        return out
     }
 
     /** Copies (or unzips) the chosen game into the cache and returns its path. */
@@ -124,5 +153,11 @@ class Folders(private val context: Context) {
         val ROM_EXTS = setOf("int", "bin", "rom")
 
         fun displayName(entry: Entry) = entry.name.substringBeforeLast('.')
+
+        /** Lower-case name used to match a game with its art. */
+        fun artKey(name: String) = name.substringBefore("__").trim().lowercase()
+
+        // GUESS: front-cover folder names used by common scrapers, in order of preference.
+        private val COVER_DIRS = listOf("covers", "icon", "boxart", "box art", "boxfront")
     }
 }

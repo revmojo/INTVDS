@@ -25,6 +25,12 @@ import java.lang.ref.WeakReference
 class GameActivity : Activity(), SurfaceHolder.Callback {
 
     private var running = false
+    val inGame get() = running
+    var selectedName: String? = null
+        private set
+    var selectedArt: android.net.Uri? = null
+        private set
+    private var selectedEntry: Folders.Entry? = null
     private var keypadDisplayId = -1
     private var lastKeypadLaunch = 0L
 
@@ -57,10 +63,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     /** First launch (or a folder went missing): set up folders. Otherwise: pick a game. */
     private fun showHome() {
-        if (folders.biosReady() && folders.get(Folders.Kind.ROMS) != null) showPicker() else showSetup()
+        if (folders.biosReady() && folders.get(Folders.Kind.ROMS) != null) showLibrary() else showSetup()
     }
 
     private fun showSetup() {
+        library = null
         val bios = folders.get(Folders.Kind.BIOS)
         val roms = folders.get(Folders.Kind.ROMS)
         val biosOk = folders.biosReady()
@@ -89,12 +96,20 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             if (roms == null) "Not chosen" else "${folders.label(roms)}  ·  $romCount game${if (romCount == 1) "" else "s"}",
             roms != null && romCount > 0
         ) { pick(Folders.Kind.ROMS, REQ_ROMS) }))
+        val art = folders.get(Folders.Kind.ART)
+        val artCount = if (art == null) 0 else folders.art().size
+        col.addView(rowWrap(row(
+            "Box art folder (optional: covers named like the games)",
+            if (art == null) "Not chosen: games show as title tiles"
+            else "${folders.label(art)}  ·  $artCount image${if (artCount == 1) "" else "s"}",
+            art != null && artCount > 0
+        ) { pick(Folders.Kind.ART, REQ_ART) }))
         col.addView(spacer(), LinearLayout.LayoutParams(1, 40))
         val go = Button(this).apply {
             text = "Continue"
             textSize = 22f
             isEnabled = biosOk && roms != null
-            setOnClickListener { showPicker() }
+            setOnClickListener { showLibrary() }
         }
         col.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         hideSystemBars()
@@ -151,29 +166,60 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (resultCode == RESULT_OK && uri != null) {
-            folders.set(if (requestCode == REQ_BIOS) Folders.Kind.BIOS else Folders.Kind.ROMS, uri)
+            folders.set(when (requestCode) {
+                REQ_BIOS -> Folders.Kind.BIOS
+                REQ_ART -> Folders.Kind.ART
+                else -> Folders.Kind.ROMS
+            }, uri)
         }
         if (!running) showSetup()
     }
 
-    // GUESS: a simple list until the ROM browser milestone. "Folders" goes back to the setup screen.
-    private fun showPicker() {
-        setContentView(android.view.View(this).apply { setBackgroundColor(BG) })
-        val roms = folders.roms()
-        AlertDialog.Builder(this)
-            .setTitle(if (roms.isEmpty()) "No games in ${folders.label(folders.get(Folders.Kind.ROMS))}" else "Choose a game")
-            .setItems(roms.map(Folders::displayName).toTypedArray()) { _, i -> launch(roms[i]) }
-            .setNeutralButton("Folders") { _, _ -> showSetup() }
-            .setOnCancelListener { finish() }
-            .show()
-            .window?.insetsController?.let {
-                it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
+    private var library: LibraryView? = null
+    private var libraryPos = 0
+
+    /** Main screen: the game folder as box-art tiles. Lists folders off the UI thread. */
+    private fun showLibrary() {
+        library = null
         hideSystemBars()
+        setContentView(TextView(this).apply {
+            text = "Loading library…"; textSize = 22f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(0xB5, 0xA4, 0x8E)); setBackgroundColor(BG)
+        })
+        Thread {
+            val games = folders.roms()
+            val art = folders.art()
+            runOnUiThread {
+                if (running || isFinishing) return@runOnUiThread
+                val view = LibraryView(this, games, art, ::launch, { showSetup() }) { e, uri ->
+                    selectedEntry = e
+                    selectedName = Folders.displayName(e)
+                    selectedArt = uri
+                    KeypadActivity.current?.get()?.refresh()
+                }
+                library = view
+                setContentView(view)
+                if (games.isNotEmpty()) {
+                    val pos = libraryPos.coerceIn(0, games.size - 1)
+                    // The grid only reports selections made with keys, so seed the first one here.
+                    selectedEntry = games[pos]
+                    selectedName = Folders.displayName(games[pos])
+                    selectedArt = view.artFor(games[pos])
+                    view.grid.setSelection(pos)
+                    view.grid.requestFocus()
+                }
+                showKeypad()
+                KeypadActivity.current?.get()?.refresh()
+            }
+        }.start()
     }
 
+    /** Bottom screen "Play" (tap or A while it has focus). */
+    fun playSelected() { if (!running) selectedEntry?.let(::launch) }
+
+
     private fun launch(entry: Folders.Entry) {
+        library?.grid?.selectedItemPosition?.takeIf { it >= 0 }?.let { libraryPos = it }
         val bios = folders.prepareBios()
         if (bios == null) { showSetup(); return }
         val rom = try { folders.prepareRom(entry) } catch (e: Exception) { Log.e(TAG, "copy failed", e); null }
@@ -196,11 +242,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         running = true
         Log.i(TAG, "started ${rom.name}, keypad display $keypadDisplayId")
         showKeypad()
+        KeypadActivity.current?.get()?.refresh()
     }
 
     /** Puts the keypad on the bottom display (or brings it back if it was closed). */
     private fun showKeypad() {
-        if (!running || keypadDisplayId < 0 || KeypadActivity.current?.get() != null) return
+        if (keypadDisplayId < 0 || KeypadActivity.current?.get() != null) return
         // onResume and onTopResumedActivityChanged both land here at startup; launch once.
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastKeypadLaunch < 1000) return
@@ -220,7 +267,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
-        if (running) { Native.setPaused(false); showKeypad() }
+        if (running) Native.setPaused(false)
+        if (running || library != null) showKeypad()
     }
 
     override fun onPause() {
@@ -236,13 +284,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) showKeypad()
+        if (isTopResumedActivity && (running || library != null)) showKeypad()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isFinishing) KeypadActivity.current?.get()?.finish()
         if (running && isFinishing) {
-            KeypadActivity.current?.get()?.finish()
             Native.setSurface(null)
             Native.stop()
             running = false
@@ -253,16 +301,35 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     @Deprecated("Back exits the game")
     override fun onBackPressed() = exitGame()
 
+    /** Back from a game returns to the library; Back from the library leaves the app. */
     fun exitGame() {
-        KeypadActivity.current?.get()?.finish()
-        finish()
+        if (!running) { KeypadActivity.current?.get()?.finish(); finish(); return }
+        Controller.releaseAll()
+        Native.setSurface(null)
+        Native.stop()
+        running = false
+        KeypadActivity.current?.get()?.refresh()
+        showLibrary()
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        Controller.handleKey(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (running) return Controller.handleKey(event) || super.dispatchKeyEvent(event)
+        // Library and setup screens: d-pad moves focus as usual, A selects, B goes back.
+        val lib = library
+        if (lib != null && lib.parent != null && event.keyCode in PLAY_KEYS) {
+            // Start the highlighted game ourselves: works the same whichever screen has focus.
+            if (event.action == KeyEvent.ACTION_UP) playSelected()
+            return true
+        }
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER))
+            KeyEvent.KEYCODE_BUTTON_B -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_BACK))
+            else -> super.dispatchKeyEvent(event)
+        }
+    }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        Controller.handleMotion(event) || super.dispatchGenericMotionEvent(event)
+        (running && Controller.handleMotion(event)) || super.dispatchGenericMotionEvent(event)
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
@@ -295,6 +362,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         const val EXTRA_ROM = "rom"
         private const val REQ_BIOS = 1
         private const val REQ_ROMS = 2
+        private const val REQ_ART = 3
+        private val PLAY_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
         private val BG = Color.rgb(0x1B, 0x13, 0x0D)
         private val GOLD = Color.rgb(0xD9, 0xB4, 0x5A)
         var current: WeakReference<GameActivity>? = null

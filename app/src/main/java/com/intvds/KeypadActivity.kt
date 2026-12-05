@@ -9,14 +9,38 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import java.lang.ref.WeakReference
 
-/** Bottom display ("Screen-2"): the 12-key keypad. */
+/**
+ * Bottom display ("Screen-2"). During a game: the 12-key keypad. In the library: the selected
+ * game's cover and name. It stays up the whole time the app is open, so the bottom screen (and
+ * gamepad focus, which follows the last-touched screen) never falls back to another app.
+ */
 class KeypadActivity : Activity() {
+
+    private var keypad: KeypadView? = null
+    private var info: GameInfoView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = WeakReference(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContentView(KeypadView(this))
+        refresh()
+    }
+
+    /** Matches the bottom screen to what the top screen is doing. */
+    fun refresh() {
+        val game = GameActivity.current?.get()
+        if (game?.inGame == true) {
+            if (keypad == null) {
+                info = null
+                keypad = KeypadView(this).also { setContentView(it) }
+            }
+        } else {
+            if (info == null) {
+                keypad = null
+                info = GameInfoView(this) { GameActivity.current?.get()?.playSelected() }.also { setContentView(it) }
+            }
+            info?.show(game?.selectedName, game?.selectedArt)
+        }
     }
 
     override fun onResume() {
@@ -34,14 +58,20 @@ class KeypadActivity : Activity() {
         if (current?.get() === this) current = null
     }
 
-    // Gamepad focus follows the last-touched screen on the Thor, so forward pad input from here too.
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        Controller.handleKey(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val game = GameActivity.current?.get()
+        // Gamepad focus follows the last-touched screen on the Thor, so forward pad input from here too.
+        if (game?.inGame == true) return Controller.handleKey(event) || super.dispatchKeyEvent(event)
+        // Library: the top screen's grid handles d-pad / A / B, whichever screen has focus.
+        if (game != null && event.keyCode != KeyEvent.KEYCODE_BACK) return game.dispatchKeyEvent(event)
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        Controller.handleMotion(event) || super.dispatchGenericMotionEvent(event)
+        (GameActivity.current?.get()?.inGame == true && Controller.handleMotion(event)) ||
+            super.dispatchGenericMotionEvent(event)
 
-    // GUESS: Back on either screen exits the game (and closes this keypad with it).
+    // Back: leaves the game for the library, or leaves the app from the library.
     @Deprecated("Back exits the game")
     override fun onBackPressed() {
         GameActivity.current?.get()?.exitGame() ?: finish()

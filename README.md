@@ -19,7 +19,14 @@ screen the app shows a "dual-screen device required" notice.
 
 On first launch the app asks for two folders with Android's folder picker: one holding
 `exec.bin` and `grom.bin`, and one holding games (`.int`, `.bin`, `.rom`, or `.zip` with a ROM
-inside; sub-folders aren't searched yet). Change them later with **Folders** on the game list.
+inside; sub-folders aren't searched yet), plus an optional **box art folder**. Change them later
+with **Folders** in the library.
+
+The main screen is a **library**: every game as a box-art tile (a title tile when there's no art).
+Art is matched by file name; anything after `__` is ignored. The art folder can be a plain folder of
+images or a scraper media folder: ES-DE `covers` and Cocoon `icon` are found automatically, also
+under an `intellivision` sub-folder. While the library shows, the bottom screen shows the selected
+game (tap it to play). D-pad moves, A plays, B exits; Back during a game returns to the library.
 The BIOS files are copied into app-private storage and the chosen game into the cache before it
 loads, because the core needs real file paths. Nothing is bundled with the app.
 
