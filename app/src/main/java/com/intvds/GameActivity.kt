@@ -31,6 +31,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     var selectedArt: android.net.Uri? = null
         private set
     private var selectedEntry: Folders.Entry? = null
+    /** Name of the running game, for its save state file. */
+    private var currentGame: String? = null
     private var keypadDisplayId = -1
     private var bottomScreen: BottomScreen? = null
 
@@ -54,7 +56,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val fromIntent = intent.getStringExtra(EXTRA_ROM)   // adb testing: an absolute path
         if (fromIntent != null) {
             val bios = folders.prepareBios()
-            if (bios != null) { start(bios, File(fromIntent)); return }
+            if (bios != null) { currentGame = File(fromIntent).nameWithoutExtension; start(bios, File(fromIntent)); return }
         }
         showHome()
     }
@@ -104,6 +106,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             else "${folders.label(art)}  ·  $artCount image${if (artCount == 1) "" else "s"}",
             art != null && artCount > 0
         ) { pick(Folders.Kind.ART, REQ_ART) }))
+        val states = folders.get(Folders.Kind.STATES)
+        col.addView(rowWrap(row(
+            "Save states folder (optional: e.g. RetroArch's states folder)",
+            if (states == null) "Not chosen: states stay inside INTVDS" else folders.label(states),
+            states != null
+        ) { pick(Folders.Kind.STATES, REQ_STATES) }))
         col.addView(spacer(), LinearLayout.LayoutParams(1, 40))
         val go = Button(this).apply {
             text = "Continue"
@@ -156,7 +164,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     @Suppress("DEPRECATION")
     private fun pick(kind: Folders.Kind, req: Int) {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                (if (kind.write) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))
         folders.get(kind)?.let { i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, it) }
         startActivityForResult(i, req)
     }
@@ -169,6 +178,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             folders.set(when (requestCode) {
                 REQ_BIOS -> Folders.Kind.BIOS
                 REQ_ART -> Folders.Kind.ART
+                REQ_STATES -> Folders.Kind.STATES
                 else -> Folders.Kind.ROMS
             }, uri)
         }
@@ -222,6 +232,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (bios == null) { showSetup(); return }
         val rom = try { folders.prepareRom(entry) } catch (e: Exception) { Log.e(TAG, "copy failed", e); null }
         if (rom == null) { showNotice("Couldn't read the game", entry.name); return }
+        // Named after the file in the game folder (the .zip, if zipped), like RetroArch.
+        currentGame = Folders.displayName(entry)
         start(bios, rom)
     }
 
@@ -322,6 +334,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val items = ArrayList<SettingsDrawer.Item>()
         if (running) {
             items += SettingsDrawer.Item("Resume game") { drawer.close() }
+            items += SettingsDrawer.Item("Save state") { saveState() }
+            items += SettingsDrawer.Item(if (currentGame?.let(folders::stateExists) == true) "Load state" else "Load state (none yet)") { loadState() }
             items += SettingsDrawer.Item("Close game") { closeGame() }
         } else {
             items += SettingsDrawer.Item("Back to ${if (library != null) "library" else "setup"}") { drawer.close() }
@@ -334,6 +348,26 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             items
         )
     }
+
+    private fun saveState() {
+        val game = currentGame ?: return
+        val raw = Native.saveState()
+        val ok = raw != null && folders.writeState(game, StateFile.encode(raw))
+        toast(if (ok) "State saved" else "Couldn't save the state")
+        if (ok) drawer.close()
+    }
+
+    private fun loadState() {
+        val game = currentGame ?: return
+        val file = folders.readState(game)
+        if (file == null) { toast("No saved state for this game yet"); return }
+        val raw = StateFile.decode(file)
+        val ok = raw != null && Native.loadState(raw)
+        toast(if (ok) "State loaded" else "That state file doesn't fit this game or core")
+        if (ok) drawer.close()
+    }
+
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun menuClosed() {
         if (running && resumed) { Controller.releaseAll(); Native.setPaused(false) }
@@ -423,6 +457,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         private const val REQ_BIOS = 1
         private const val REQ_ROMS = 2
         private const val REQ_ART = 3
+        private const val REQ_STATES = 4
         private val PLAY_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
         private val BG = Color.rgb(0x1B, 0x13, 0x0D)

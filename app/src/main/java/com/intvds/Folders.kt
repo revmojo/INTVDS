@@ -17,7 +17,9 @@ import java.util.zip.ZipInputStream
  */
 class Folders(private val context: Context) {
 
-    enum class Kind(val key: String) { BIOS("bios_tree"), ROMS("roms_tree"), ART("art_tree") }
+    enum class Kind(val key: String, val write: Boolean = false) {
+        BIOS("bios_tree"), ROMS("roms_tree"), ART("art_tree"), STATES("states_tree", write = true)
+    }
 
     data class Entry(val name: String, val uri: Uri)
 
@@ -26,21 +28,63 @@ class Folders(private val context: Context) {
     fun get(kind: Kind): Uri? {
         val uri = prefs.getString(kind.key, null)?.let(Uri::parse) ?: return null
         // The permission can disappear (folder deleted, app data cleared): treat that as "not set".
-        val ok = context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+        val ok = context.contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && (!kind.write || it.isWritePermission)
+        }
         return if (ok) uri else null
     }
 
     fun set(kind: Kind, tree: Uri) {
-        context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.contentResolver.takePersistableUriPermission(tree, flags(kind))
         val old = prefs.getString(kind.key, null)?.let(Uri::parse)
         prefs.edit().putString(kind.key, tree.toString()).apply()
         // Let go of the old folder unless the other kind still uses it.
         val others = Kind.entries.filter { it != kind }.map { prefs.getString(it.key, null) }
         if (old != null && old != tree && old.toString() !in others) {
             try {
-                context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.contentResolver.releasePersistableUriPermission(old, flags(kind))
             } catch (_: SecurityException) {}
         }
+    }
+
+    private fun flags(kind: Kind) =
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or (if (kind.write) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+
+    // ---------- save states: "<game>.state", RetroArch's name for slot 0 ----------
+    // In the picked save states folder (e.g. RetroArch's states/FreeIntv), else in app storage.
+
+    private fun stateName(game: String) = "$game.state"
+    private val privateStates get() = File(context.filesDir, "states").apply { mkdirs() }
+
+    fun stateExists(game: String): Boolean {
+        val tree = get(Kind.STATES) ?: return File(privateStates, stateName(game)).isFile
+        return list(tree).any { it.name == stateName(game) }
+    }
+
+    fun readState(game: String): ByteArray? = try {
+        val tree = get(Kind.STATES)
+        if (tree == null) File(privateStates, stateName(game)).takeIf { it.isFile }?.readBytes()
+        else list(tree).firstOrNull { it.name == stateName(game) }
+            ?.let { e -> context.contentResolver.openInputStream(e.uri)?.use { it.readBytes() } }
+    } catch (_: Exception) { null }
+
+    fun writeState(game: String, data: ByteArray): Boolean = try {
+        val tree = get(Kind.STATES)
+        if (tree == null) {
+            val f = File(privateStates, stateName(game))
+            val tmp = File(privateStates, stateName(game) + ".tmp")
+            tmp.writeBytes(data)
+            tmp.renameTo(f)
+        } else {
+            val uri = list(tree).firstOrNull { it.name == stateName(game) }?.uri
+                ?: DocumentsContract.createDocument(
+                    context.contentResolver,
+                    DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
+                    "application/octet-stream", stateName(game))
+            uri != null && (context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(data); true } ?: false)
+        }
+    } catch (e: Exception) {
+        android.util.Log.e("INTVDS", "save state failed", e); false
     }
 
     /** A readable name for a picked folder, such as "Emulation/BIOS". */

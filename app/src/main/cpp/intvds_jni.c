@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <time.h>
 #include <math.h>
 
@@ -44,6 +45,8 @@ static pthread_mutex_t g_pause_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_pause_cond = PTHREAD_COND_INITIALIZER;
 
 static pthread_mutex_t g_win_lock = PTHREAD_MUTEX_INITIALIZER;
+/* Held around each retro_run, so save/load state never sees a frame half done. */
+static pthread_mutex_t g_run_lock = PTHREAD_MUTEX_INITIALIZER;
 static ANativeWindow *g_window;
 static int g_win_scale;              /* 0 = geometry not set yet */
 
@@ -295,7 +298,9 @@ static void *emu_thread(void *arg)
         if (atomic_load(&g_audio_disconnected)) audio_open();
 
         g_audio_frames = 0;
+        pthread_mutex_lock(&g_run_lock);
         retro_run();
+        pthread_mutex_unlock(&g_run_lock);
         long f = atomic_fetch_add(&g_frames_run, 1) + 1;
         blit_frame();
 
@@ -427,6 +432,43 @@ JNIEXPORT void JNICALL JNIFN(setPad)(JNIEnv *env, jclass cls, jint player, jint 
     atomic_store(&g_pad_bits[player], bits);
     atomic_store(&g_pad_lx[player], lx);
     atomic_store(&g_pad_ly[player], ly);
+}
+
+/* The core's raw state (retro_serialize), or null. The RetroArch file wrapping is done in Kotlin. */
+JNIEXPORT jbyteArray JNICALL JNIFN(saveState)(JNIEnv *env, jclass cls)
+{
+    (void)cls;
+    if (!g_thread_started) return NULL;
+    size_t n = retro_serialize_size();
+    void *buf = malloc(n);
+    if (!buf) return NULL;
+    pthread_mutex_lock(&g_run_lock);
+    bool ok = retro_serialize(buf, n);
+    pthread_mutex_unlock(&g_run_lock);
+    jbyteArray out = NULL;
+    if (ok && (out = (*env)->NewByteArray(env, (jsize)n)) != NULL)
+        (*env)->SetByteArrayRegion(env, out, 0, (jsize)n, buf);
+    free(buf);
+    return out;
+}
+
+/* Restores a raw core state. Refuses data of the wrong size (the core doesn't check). */
+JNIEXPORT jboolean JNICALL JNIFN(loadState)(JNIEnv *env, jclass cls, jbyteArray data)
+{
+    (void)cls;
+    if (!g_thread_started || !data) return JNI_FALSE;
+    size_t n = retro_serialize_size();
+    if ((size_t)(*env)->GetArrayLength(env, data) != n) {
+        LOGW("state is %d bytes, core wants %zu", (*env)->GetArrayLength(env, data), n);
+        return JNI_FALSE;
+    }
+    jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    if (!bytes) return JNI_FALSE;
+    pthread_mutex_lock(&g_run_lock);
+    bool ok = retro_unserialize(bytes, n);
+    pthread_mutex_unlock(&g_run_lock);
+    (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jlong JNICALL JNIFN(framesRun)(JNIEnv *env, jclass cls)

@@ -31,8 +31,14 @@ under an `intellivision` sub-folder. While the library shows, the bottom screen 
 game (tap it to play). D-pad moves, A plays.
 
 Settings menu: the handheld's Back button (from either screen, or B outside a game) opens a
-drawer from the left with Resume game / Close game (in a game), Folders and Quit INTVDS. The
-game pauses while it is open. D-pad and A, or touch; B, Back or a tap outside closes it.
+drawer from the left with Resume game / Close game (in a game), Folders and Quit INTVDS. Save state / Load state are there too during a game.
+The game pauses while it is open.
+
+Save states: one per game, RetroArch's format and name (`<game>.state`, i.e. slot 0), so they
+work with RetroArch's FreeIntv core both ways. Written as RetroArch does by default (RASTATE
+container, RZIP-compressed); compressed, uncompressed and old raw states all load. They go in
+the optional save states folder (pick RetroArch's, e.g. `RetroArch/states/freeintv`), or app
+storage if none is chosen. D-pad and A, or touch; B, Back or a tap outside closes it.
 The BIOS files are copied into app-private storage and the chosen game into the cache before it
 loads, because the core needs real file paths. Nothing is bundled with the app.
 

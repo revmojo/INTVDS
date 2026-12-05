@@ -16,4 +16,8 @@ object Native {
     /** bits = libretro joypad bitmask; lx/ly = left stick, -32768..32767. */
     @JvmStatic external fun setPad(player: Int, bits: Int, lx: Int, ly: Int)
     @JvmStatic external fun framesRun(): Long
+    /** The core's raw save state (what RetroArch keeps in a state file's MEM block), or null. */
+    @JvmStatic external fun saveState(): ByteArray?
+    /** Restores a raw save state; false if it doesn't fit this core. */
+    @JvmStatic external fun loadState(data: ByteArray): Boolean
 }
