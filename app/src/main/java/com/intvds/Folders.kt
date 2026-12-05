@@ -1,0 +1,128 @@
+package com.intvds
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import java.io.File
+import java.util.zip.ZipInputStream
+
+/**
+ * The BIOS and ROM folders the user picked with Android's folder picker (Storage Access Framework).
+ * The picks are saved, with persistent read permission, and can be changed later.
+ *
+ * The core wants real file paths, so the BIOS files are copied into app-private storage and the
+ * chosen ROM into the cache just before it loads. Nothing is ever bundled with the app.
+ */
+class Folders(private val context: Context) {
+
+    enum class Kind(val key: String) { BIOS("bios_tree"), ROMS("roms_tree") }
+
+    data class Entry(val name: String, val uri: Uri)
+
+    private val prefs = context.getSharedPreferences("folders", Context.MODE_PRIVATE)
+
+    fun get(kind: Kind): Uri? {
+        val uri = prefs.getString(kind.key, null)?.let(Uri::parse) ?: return null
+        // The permission can disappear (folder deleted, app data cleared): treat that as "not set".
+        val ok = context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+        return if (ok) uri else null
+    }
+
+    fun set(kind: Kind, tree: Uri) {
+        context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val old = prefs.getString(kind.key, null)?.let(Uri::parse)
+        prefs.edit().putString(kind.key, tree.toString()).apply()
+        // Let go of the old folder unless the other kind still uses it.
+        val other = prefs.getString(Kind.entries.first { it != kind }.key, null)
+        if (old != null && old != tree && old.toString() != other) {
+            try {
+                context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {}
+        }
+    }
+
+    /** A readable name for a picked folder, such as "Emulation/BIOS". */
+    fun label(tree: Uri?): String {
+        if (tree == null) return "Not chosen"
+        val id = DocumentsContract.getTreeDocumentId(tree)
+        return id.substringAfter(':').ifEmpty { id }.ifEmpty { tree.toString() }
+    }
+
+    /** Files directly in the folder. GUESS: sub-folders are not searched yet. */
+    fun list(tree: Uri): List<Entry> {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val out = ArrayList<Entry>()
+        try {
+            context.contentResolver.query(
+                children,
+                arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE),
+                null, null, null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getString(2) == Document.MIME_TYPE_DIR) continue
+                    out += Entry(c.getString(1), DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))
+                }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun findBios(tree: Uri): Map<String, Uri> =
+        list(tree).filter { it.name.lowercase() in BIOS_FILES }.associate { it.name.lowercase() to it.uri }
+
+    fun biosReady(): Boolean = get(Kind.BIOS)?.let { findBios(it).size == BIOS_FILES.size } ?: false
+
+    /** Copies exec.bin and grom.bin into app storage and returns that folder, or null if missing. */
+    fun prepareBios(): File? {
+        val tree = get(Kind.BIOS) ?: return null
+        val found = findBios(tree)
+        if (found.size != BIOS_FILES.size) return null
+        val dir = File(context.filesDir, "bios").apply { mkdirs() }
+        for ((name, uri) in found) copy(uri, File(dir, name))
+        return dir
+    }
+
+    /** Games in the ROM folder: .int/.bin/.rom files, and .zip files (the first ROM inside is used). */
+    fun roms(): List<Entry> {
+        val tree = get(Kind.ROMS) ?: return emptyList()
+        return list(tree).filter { it.name.substringAfterLast('.', "").lowercase() in ROM_EXTS + "zip" }
+            .filter { it.name.lowercase() !in BIOS_FILES }   // in case both picks are the same folder
+            .sortedBy { it.name.lowercase() }
+    }
+
+    /** Copies (or unzips) the chosen game into the cache and returns its path. */
+    fun prepareRom(entry: Entry): File? {
+        val dir = File(context.cacheDir, "rom").apply { deleteRecursively(); mkdirs() }
+        val ext = entry.name.substringAfterLast('.', "").lowercase()
+        if (ext != "zip") return File(dir, safe(entry.name)).also { copy(entry.uri, it) }
+        context.contentResolver.openInputStream(entry.uri)?.use { raw ->
+            ZipInputStream(raw).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    val name = e.name.substringAfterLast('/')
+                    if (!e.isDirectory && name.substringAfterLast('.', "").lowercase() in ROM_EXTS) {
+                        val out = File(dir, safe(name))
+                        out.outputStream().use { zip.copyTo(it) }
+                        return out
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun copy(uri: Uri, to: File) {
+        context.contentResolver.openInputStream(uri)!!.use { input -> to.outputStream().use { input.copyTo(it) } }
+    }
+
+    private fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_")
+
+    companion object {
+        val BIOS_FILES = setOf("exec.bin", "grom.bin")
+        val ROM_EXTS = setOf("int", "bin", "rom")
+
+        fun displayName(entry: Entry) = entry.name.substringBeforeLast('.')
+    }
+}

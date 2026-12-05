@@ -14,7 +14,9 @@ import android.view.SurfaceHolder
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.File
 import java.lang.ref.WeakReference
@@ -43,31 +45,140 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         }
         keypadDisplayId = bottom.displayId
 
-        val biosDir = getExternalFilesDir("bios")!!
-        val romDir = getExternalFilesDir("roms")!!
-        if (!File(biosDir, "exec.bin").isFile || !File(biosDir, "grom.bin").isFile) {
-            showNotice(
-                "BIOS files needed",
-                "Copy your own exec.bin and grom.bin into:\n${biosDir.absolutePath}\n\nThen open INTVDS again."
-            )
-            return
+        val fromIntent = intent.getStringExtra(EXTRA_ROM)   // adb testing: an absolute path
+        if (fromIntent != null) {
+            val bios = folders.prepareBios()
+            if (bios != null) { start(bios, File(fromIntent)); return }
+        }
+        showHome()
+    }
+
+    private val folders by lazy { Folders(this) }
+
+    /** First launch (or a folder went missing): set up folders. Otherwise: pick a game. */
+    private fun showHome() {
+        if (folders.biosReady() && folders.get(Folders.Kind.ROMS) != null) showPicker() else showSetup()
+    }
+
+    private fun showSetup() {
+        val bios = folders.get(Folders.Kind.BIOS)
+        val roms = folders.get(Folders.Kind.ROMS)
+        val biosOk = folders.biosReady()
+        val romCount = folders.roms().size
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(BG)
+            setPadding(120, 60, 120, 60)
+        }
+        col.addView(label("Choose your folders", 30f, bold = true))
+        col.addView(label("INTVDS never ships BIOS or game files. Pick the folders on this device where yours are.", 18f, dim = true))
+        col.addView(spacer(), LinearLayout.LayoutParams(1, 40))
+        col.addView(rowWrap(row(
+            "BIOS folder (exec.bin and grom.bin)",
+            when {
+                bios == null -> "Not chosen"
+                biosOk -> "${folders.label(bios)}  ✓ both files found"
+                else -> "${folders.label(bios)}  ✗ exec.bin and grom.bin not both found here"
+            },
+            biosOk
+        ) { pick(Folders.Kind.BIOS, REQ_BIOS) }))
+        col.addView(rowWrap(row(
+            "Game folder (.int, .bin, .rom or .zip)",
+            if (roms == null) "Not chosen" else "${folders.label(roms)}  ·  $romCount game${if (romCount == 1) "" else "s"}",
+            roms != null && romCount > 0
+        ) { pick(Folders.Kind.ROMS, REQ_ROMS) }))
+        col.addView(spacer(), LinearLayout.LayoutParams(1, 40))
+        val go = Button(this).apply {
+            text = "Continue"
+            textSize = 22f
+            isEnabled = biosOk && roms != null
+            setOnClickListener { showPicker() }
+        }
+        col.addView(go, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        hideSystemBars()
+        setContentView(android.widget.ScrollView(this).apply {
+            setBackgroundColor(BG)
+            isFillViewport = true
+            addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        })
+        if (go.isEnabled) go.requestFocus()
+    }
+
+    private fun row(title: String, status: String, ok: Boolean, onPick: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 24, 0, 24)
+            val text = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label(title, 22f, bold = true, center = false))
+                addView(label(status, 18f, dim = !ok, center = false).apply { if (ok) setTextColor(GOLD) })
+            }
+            addView(Button(context).apply { this.text = "Choose…"; textSize = 20f; setOnClickListener { onPick() } },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { marginEnd = 40 })
+            addView(text, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
-        val fromIntent = intent.getStringExtra(EXTRA_ROM)
-        if (fromIntent != null) { start(biosDir, File(fromIntent)); return }
+    private fun rowWrap(v: LinearLayout) = v.also {
+        it.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+    }
 
-        // GUESS: a minimal picker until the ROM browser milestone.
-        val roms = romDir.listFiles { f -> f.isFile && f.extension.lowercase() in setOf("int", "bin", "rom") }
-            ?.sortedBy { it.name.lowercase() }.orEmpty()
-        when (roms.size) {
-            0 -> showNotice("No games found", "Copy Intellivision ROMs (.int, .bin or .rom) into:\n${romDir.absolutePath}")
-            1 -> start(biosDir, roms[0])
-            else -> AlertDialog.Builder(this)
-                .setTitle("Choose a game")
-                .setItems(roms.map { it.nameWithoutExtension }.toTypedArray()) { _, i -> start(biosDir, roms[i]) }
-                .setOnCancelListener { finish() }
-                .show()
+    private fun label(t: String, size: Float, bold: Boolean = false, dim: Boolean = false, center: Boolean = true) =
+        TextView(this).apply {
+            text = t
+            textSize = size
+            setTextColor(if (dim) Color.rgb(0xB5, 0xA4, 0x8E) else Color.rgb(0xF1, 0xE7, 0xD6))
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            if (center) gravity = Gravity.CENTER
+            setPadding(0, 6, 0, 6)
         }
+
+    private fun spacer() = android.view.View(this).apply { minimumHeight = 40 }
+
+    @Suppress("DEPRECATION")
+    private fun pick(kind: Folders.Kind, req: Int) {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        folders.get(kind)?.let { i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, it) }
+        startActivityForResult(i, req)
+    }
+
+    @Deprecated("Plain Activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode == RESULT_OK && uri != null) {
+            folders.set(if (requestCode == REQ_BIOS) Folders.Kind.BIOS else Folders.Kind.ROMS, uri)
+        }
+        if (!running) showSetup()
+    }
+
+    // GUESS: a simple list until the ROM browser milestone. "Folders" goes back to the setup screen.
+    private fun showPicker() {
+        setContentView(android.view.View(this).apply { setBackgroundColor(BG) })
+        val roms = folders.roms()
+        AlertDialog.Builder(this)
+            .setTitle(if (roms.isEmpty()) "No games in ${folders.label(folders.get(Folders.Kind.ROMS))}" else "Choose a game")
+            .setItems(roms.map(Folders::displayName).toTypedArray()) { _, i -> launch(roms[i]) }
+            .setNeutralButton("Folders") { _, _ -> showSetup() }
+            .setOnCancelListener { finish() }
+            .show()
+            .window?.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        hideSystemBars()
+    }
+
+    private fun launch(entry: Folders.Entry) {
+        val bios = folders.prepareBios()
+        if (bios == null) { showSetup(); return }
+        val rom = try { folders.prepareRom(entry) } catch (e: Exception) { Log.e(TAG, "copy failed", e); null }
+        if (rom == null) { showNotice("Couldn't read the game", entry.name); return }
+        start(bios, rom)
     }
 
     private fun start(biosDir: File, rom: File) {
@@ -182,6 +293,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         const val TAG = "INTVDS"
         /** Absolute ROM path, for testing: adb shell am start -n com.intvds/.GameActivity --es rom /path */
         const val EXTRA_ROM = "rom"
+        private const val REQ_BIOS = 1
+        private const val REQ_ROMS = 2
+        private val BG = Color.rgb(0x1B, 0x13, 0x0D)
+        private val GOLD = Color.rgb(0xD9, 0xB4, 0x5A)
         var current: WeakReference<GameActivity>? = null
     }
 }

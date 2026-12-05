@@ -17,13 +17,14 @@ screen the app shows a "dual-screen device required" notice.
     ./gradlew assembleDebug
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-Copy your own BIOS and ROMs to the device (never commit or bundle them):
+On first launch the app asks for two folders with Android's folder picker: one holding
+`exec.bin` and `grom.bin`, and one holding games (`.int`, `.bin`, `.rom`, or `.zip` with a ROM
+inside; sub-folders aren't searched yet). Change them later with **Folders** on the game list.
+The BIOS files are copied into app-private storage and the chosen game into the cache before it
+loads, because the core needs real file paths. Nothing is bundled with the app.
 
-    adb push exec.bin grom.bin /sdcard/Android/data/com.intvds/files/bios/
-    adb push game.int /sdcard/Android/data/com.intvds/files/roms/
-
-One ROM starts directly; several show a picker. For tests:
-`adb shell am start -n com.intvds/.GameActivity --es rom /sdcard/Android/data/com.intvds/files/roms/game.int`
+For tests, with folders already set:
+`adb shell am start -n com.intvds/.GameActivity --es rom /absolute/path/game.int`
 
 ## Controls (guesses, to be confirmed)
 
