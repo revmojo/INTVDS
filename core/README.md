@@ -7,6 +7,7 @@ The patched FreeIntv libretro core for the dual-screen Intellivision app, plus a
 | Path | What it is |
 |---|---|
 | `patches/freeintv_intvds_keypad.patch` | The keypad patch for FreeIntv (adds `src/intvds_ext.h`, about 35 lines in `src/libretro.c`, one line in `link.T`) |
+| `patches/freeintv_cart_reload.patch` | Bug fix: reset the cartridge read position in `LoadCart`, so a second game loaded in the same process isn't garbage (green screen) |
 | `FREEINTV_COMMIT` | The upstream FreeIntv commit the patch is made against |
 | `CMakeLists.txt` | Builds `libfreeintv_libretro.so` and `headless_runner`, for desktop or Android NDK |
 | `build_android.sh` | Cross-build for the AYN Thor: arm64-v8a, API 33 |

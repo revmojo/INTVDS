@@ -60,6 +60,7 @@ int LoadCart(const char *path)
     printf("[INFO] [FREEINTV] Attempting to load cartridge ROM from: %s\n", path);		
 
 	size = 0;
+	pos = 0; /* INTVDS: readWord() kept its position from the previous cart, so later carts loaded garbage (green screen). */
 
 #ifdef __LIBRETRO__
 	if((fp = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE)) != NULL)

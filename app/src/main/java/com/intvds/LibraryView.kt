@@ -39,6 +39,10 @@ class LibraryView(
 
     fun artFor(e: Folders.Entry): Uri? = art[key(e)]
 
+    /** The highlighted game. It always matches what the bottom screen shows. */
+    var current = 0
+        private set
+
     val grid = GridView(context)
     private val tileW = 230                       // px; the Thor's top screen fits 7 across
     private val artH = (tileW * 680f / 498f).toInt() // ES-DE covers are 498x680
@@ -93,24 +97,52 @@ class LibraryView(
                 clipToPadding = false
                 setPadding(0, 8, 0, 40)
                 adapter = Adapter()
-                setOnItemClickListener { _, _, pos, _ -> onPlay(games[pos]) }
+                setOnItemClickListener { _, _, pos, _ -> select(pos); onPlay(games[pos]) }
                 setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
                     override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                        refreshFocus()
-                        games.getOrNull(pos)?.let { onSelect(it, artFor(it)) }
+                        select(pos)
                     }
-                    override fun onNothingSelected(p: android.widget.AdapterView<*>?) = refreshFocus()
+                    override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
                 })
-                setOnFocusChangeListener { _, _ -> refreshFocus() }
             }
             addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
     }
 
+    /** Moves the highlight with the d-pad, from either screen. */
+    fun moveBy(keyCode: Int): Boolean {
+        if (games.isEmpty()) return false
+        val pos = current
+        val next = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> pos - 1
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> pos + 1
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> pos - cols
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> pos + cols
+            else -> return false
+        }.coerceIn(0, games.size - 1)
+        grid.setSelection(next)
+        select(next)
+        return true
+    }
+
+    /** Highlights a game (seeding the first one too) and tells the bottom screen. */
+    fun select(pos: Int) {
+        if (pos !in games.indices) return
+        current = pos
+        refreshFocus()
+        onSelect(games[pos], artFor(games[pos]))
+    }
+
+    /** Tiles per row, as laid out (the grid is AUTO_FIT). */
+    private val cols: Int get() {
+        val first = grid.getChildAt(0) ?: return 1
+        return (0 until grid.childCount).count { grid.getChildAt(it).top == first.top }.coerceAtLeast(1)
+    }
+
     private fun refreshFocus() {
         for (i in 0 until grid.childCount) {
             val tile = grid.getChildAt(i) as? Tile ?: continue
-            tile.setHighlighted(grid.hasFocus() && grid.firstVisiblePosition + i == grid.selectedItemPosition)
+            tile.setHighlighted(grid.firstVisiblePosition + i == current)
         }
     }
 
@@ -124,7 +156,7 @@ class LibraryView(
             val tile = convert as? Tile ?: Tile(context)
             val game = games[p]
             tile.bind(Folders.displayName(game), art[key(game)])
-            tile.setHighlighted(grid.hasFocus() && p == grid.selectedItemPosition)
+            tile.setHighlighted(p == current)
             return tile
         }
     }

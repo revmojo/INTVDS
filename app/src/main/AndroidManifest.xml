@@ -27,13 +27,5 @@
         </activity>
 
         <!-- Bottom display ("Screen-2"): the 12-key keypad. Own task so it can live on another display. -->
-        <activity
-            android:name=".KeypadActivity"
-            android:exported="false"
-            android:taskAffinity="com.intvds.keypad"
-            android:excludeFromRecents="true"
-            android:resizeableActivity="true"
-            android:launchMode="singleInstance"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode" />
     </application>
 </manifest>

@@ -61,6 +61,7 @@ static atomic_int g_pad_lx[2];
 static atomic_int g_pad_ly[2];
 
 static atomic_long g_frames_run;
+static int g_peak;
 
 /* ---------- libretro callbacks ---------- */
 static void core_log(enum retro_log_level level, const char *fmt, ...)
@@ -165,8 +166,8 @@ static void audio_open(void)
     AAudioStreamBuilder_setChannelCount(b, 2);
     AAudioStreamBuilder_setSampleRate(b, SAMPLE_RATE);
     AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME);
-    AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_SONIFICATION);
+    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_MEDIA);   /* USAGE_GAME got -42 dB gain on the Thor */
+    AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
     AAudioStreamBuilder_setErrorCallback(b, audio_error_cb, NULL);
     if (AAudioStreamBuilder_openStream(b, &g_stream) != AAUDIO_OK) {
         LOGW("AAudio open failed, falling back to timer pacing");
@@ -274,6 +275,10 @@ static void *emu_thread(void *arg)
         long f = atomic_fetch_add(&g_frames_run, 1) + 1;
         blit_frame();
 
+        for (size_t i = 0; i < g_audio_frames * 2; i++) {
+            int a = g_audio[i] < 0 ? -g_audio[i] : g_audio[i];
+            if (a > g_peak) g_peak = a;
+        }
         if (g_stream) {
             /* Blocking write: this is what paces the emulation. */
             aaudio_result_t r = AAudioStream_write(g_stream, g_audio, (int32_t)g_audio_frames, 200000000LL);
@@ -294,8 +299,11 @@ static void *emu_thread(void *arg)
 
         if (f - stat_f0 >= 600) {
             int64_t t = now_ns();
-            LOGI("frames %ld, %.2f fps, xruns %d", f, (f - stat_f0) * 1e9 / (double)(t - stat_t0),
-                 g_stream ? AAudioStream_getXRunCount(g_stream) : -1);
+            LOGI("frames %ld, %.2f fps, xruns %d, audio peak %d, samples/frame %zu, state %d", f,
+                 (f - stat_f0) * 1e9 / (double)(t - stat_t0),
+                 g_stream ? AAudioStream_getXRunCount(g_stream) : -1, g_peak, g_audio_frames,
+                 g_stream ? AAudioStream_getState(g_stream) : -1);
+            g_peak = 0;
             stat_t0 = t;
             stat_f0 = f;
         }

@@ -1,15 +1,17 @@
 # INTVDS: dual-screen Intellivision for the AYN Thor
 
-Milestone 2. The game runs on the top (default) display; a 12-key keypad runs as a second
-Activity on the built-in bottom display ("Screen-2"). Dual-screen only: with no second built-in
+Milestone 2. The game runs on the top (default) display; a 12-key keypad runs on the
+built-in bottom display ("Screen-2") as a Presentation window owned by the game activity. (Not a
+second Activity: the Thor plays any app with an activity on the bottom screen at its separate,
+often low, bottom-screen volume.) Dual-screen only: with no second built-in
 screen the app shows a "dual-screen device required" notice.
 
 - `app/src/main/cpp/intvds_jni.c`: JNI frontend. Emulation thread paced by AAudio blocking writes,
   nearest-neighbour integer scaling into an ANativeWindow, controller state as atomics.
-- `app/src/main/java/com/intvds/`: `GameActivity` (top), `KeypadActivity` + `KeypadView` (bottom),
+- `app/src/main/java/com/intvds/`: `GameActivity` (top), `BottomScreen` + `KeypadView` / `GameInfoView` (bottom),
   `Controller` (shared input fed by both screens), `Displays` (finds Screen-2, never an external TV).
 - `third_party/FreeIntv`: FreeIntv at the commit in `core/FREEINTV_COMMIT` with
-  `core/patches/freeintv_intvds_keypad.patch` applied (GPLv2 or later).
+  `core/patches/freeintv_intvds_keypad.patch` and `core/patches/freeintv_cart_reload.patch` applied (GPLv2 or later).
 - `core/`: Milestone 1 standalone core build and headless test runner.
 
 ## Build and run

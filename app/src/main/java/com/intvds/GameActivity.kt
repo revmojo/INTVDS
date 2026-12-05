@@ -1,7 +1,6 @@
 package com.intvds
 
 import android.app.Activity
-import android.app.ActivityOptions
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
@@ -21,7 +20,7 @@ import android.widget.TextView
 import java.io.File
 import java.lang.ref.WeakReference
 
-/** Top (default) display: runs the game. Launches [KeypadActivity] on the bottom display. */
+/** Top (default) display: runs the game. Shows [BottomScreen] on the bottom display. */
 class GameActivity : Activity(), SurfaceHolder.Callback {
 
     private var running = false
@@ -32,7 +31,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         private set
     private var selectedEntry: Folders.Entry? = null
     private var keypadDisplayId = -1
-    private var lastKeypadLaunch = 0L
+    private var bottomScreen: BottomScreen? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -195,21 +194,19 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     selectedEntry = e
                     selectedName = Folders.displayName(e)
                     selectedArt = uri
-                    KeypadActivity.current?.get()?.refresh()
+                    bottomScreen?.refresh()
                 }
                 library = view
                 setContentView(view)
                 if (games.isNotEmpty()) {
                     val pos = libraryPos.coerceIn(0, games.size - 1)
                     // The grid only reports selections made with keys, so seed the first one here.
-                    selectedEntry = games[pos]
-                    selectedName = Folders.displayName(games[pos])
-                    selectedArt = view.artFor(games[pos])
                     view.grid.setSelection(pos)
+                    view.select(pos)
                     view.grid.requestFocus()
                 }
                 showKeypad()
-                KeypadActivity.current?.get()?.refresh()
+                bottomScreen?.refresh()
             }
         }.start()
     }
@@ -219,7 +216,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
 
     private fun launch(entry: Folders.Entry) {
-        library?.grid?.selectedItemPosition?.takeIf { it >= 0 }?.let { libraryPos = it }
+        library?.let { libraryPos = it.current }
         val bios = folders.prepareBios()
         if (bios == null) { showSetup(); return }
         val rom = try { folders.prepareRom(entry) } catch (e: Exception) { Log.e(TAG, "copy failed", e); null }
@@ -242,26 +239,25 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         running = true
         Log.i(TAG, "started ${rom.name}, keypad display $keypadDisplayId")
         showKeypad()
-        KeypadActivity.current?.get()?.refresh()
+        bottomScreen?.refresh()
     }
 
-    /** Puts the keypad on the bottom display (or brings it back if it was closed). */
+    /** Puts the keypad (or, in the library, the selected game) on the bottom display. */
     private fun showKeypad() {
-        if (keypadDisplayId < 0 || KeypadActivity.current?.get() != null) return
-        // onResume and onTopResumedActivityChanged both land here at startup; launch once.
-        val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastKeypadLaunch < 1000) return
-        lastKeypadLaunch = now
+        if (keypadDisplayId < 0 || bottomScreen?.isShowing == true || isFinishing) return
+        val display = getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplay(keypadDisplayId) ?: return
         try {
-            val opts = ActivityOptions.makeBasic().setLaunchDisplayId(keypadDisplayId)
-            startActivity(
-                Intent(this, KeypadActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
-                opts.toBundle()
-            )
-        } catch (e: SecurityException) {
-            Log.e(TAG, "can't launch keypad on display $keypadDisplayId", e)
+            bottomScreen = BottomScreen(this, display).also { it.show() }
+        } catch (e: WindowManager.InvalidDisplayException) {
+            Log.e(TAG, "can't show the keypad on display $keypadDisplayId", e)
+            bottomScreen = null
         }
+    }
+
+    private fun hideKeypad() {
+        bottomScreen?.dismiss()
+        bottomScreen = null
     }
 
     override fun onResume() {
@@ -279,7 +275,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     override fun onStop() {
         super.onStop()
         // The game left the screen: close the keypad too. It comes back in onResume.
-        KeypadActivity.current?.get()?.finish()
+        hideKeypad()
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
@@ -289,7 +285,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) KeypadActivity.current?.get()?.finish()
+        hideKeypad()
         if (running && isFinishing) {
             Native.setSurface(null)
             Native.stop()
@@ -303,12 +299,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     /** Back from a game returns to the library; Back from the library leaves the app. */
     fun exitGame() {
-        if (!running) { KeypadActivity.current?.get()?.finish(); finish(); return }
+        if (!running) { hideKeypad(); finish(); return }
         Controller.releaseAll()
         Native.setSurface(null)
         Native.stop()
         running = false
-        KeypadActivity.current?.get()?.refresh()
+        bottomScreen?.refresh()
         showLibrary()
     }
 
@@ -316,6 +312,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (running) return Controller.handleKey(event) || super.dispatchKeyEvent(event)
         // Library and setup screens: d-pad moves focus as usual, A selects, B goes back.
         val lib = library
+        if (lib != null && lib.parent != null && event.keyCode in DPAD_KEYS) {
+            // Moved here rather than by the grid, so it works the same whichever screen has
+            // focus and doesn't spend the first press leaving touch mode.
+            if (event.action == KeyEvent.ACTION_DOWN) lib.moveBy(event.keyCode)
+            return true
+        }
         if (lib != null && lib.parent != null && event.keyCode in PLAY_KEYS) {
             // Start the highlighted game ourselves: works the same whichever screen has focus.
             if (event.action == KeyEvent.ACTION_UP) playSelected()
@@ -364,6 +366,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         private const val REQ_ROMS = 2
         private const val REQ_ART = 3
         private val PLAY_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
+        private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
         private val BG = Color.rgb(0x1B, 0x13, 0x0D)
         private val GOLD = Color.rgb(0xD9, 0xB4, 0x5A)
         var current: WeakReference<GameActivity>? = null
