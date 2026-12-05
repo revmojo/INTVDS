@@ -10,3 +10,4 @@ local.properties
 *.rom
 exec.bin
 grom.bin
+thor_*.png
