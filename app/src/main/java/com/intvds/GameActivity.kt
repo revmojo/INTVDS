@@ -24,12 +24,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     private var running = false
     private var keypadDisplayId = -1
+    private var lastKeypadLaunch = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = WeakReference(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        hideSystemBars()
+        window.decorView // make sure the decor exists before touching the insets controller
 
         val bottom = Displays.findKeypadDisplay(this, display!!.displayId)
         if (bottom == null) {
@@ -89,6 +90,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     /** Puts the keypad on the bottom display (or brings it back if it was closed). */
     private fun showKeypad() {
         if (!running || keypadDisplayId < 0 || KeypadActivity.current?.get() != null) return
+        // onResume and onTopResumedActivityChanged both land here at startup; launch once.
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastKeypadLaunch < 1000) return
+        lastKeypadLaunch = now
         try {
             val opts = ActivityOptions.makeBasic().setLaunchDisplayId(keypadDisplayId)
             startActivity(
@@ -166,6 +171,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun hideSystemBars() {
+        window.decorView
         window.insetsController?.let {
             it.hide(WindowInsets.Type.systemBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

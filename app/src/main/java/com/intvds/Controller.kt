@@ -32,16 +32,35 @@ object Controller {
     @Synchronized fun setPlayer(p: Int) {
         if (p == player) return
         Native.setPad(player, 0, 0, 0)
+        main.removeCallbacks(delayedRelease)
         Native.setKeypad(player, -1)
         player = p
         push()
         listener?.invoke()
     }
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pressedAt = 0L
+    private val delayedRelease = Runnable { synchronized(this) { if (keypad < 0) Native.setKeypad(player, -1) } }
+
+    /**
+     * The core samples the keypad once per frame, so a tap shorter than a frame could be missed.
+     * GUESS: hold every press for at least 50 ms (3 frames).
+     */
     @Synchronized fun setKeypad(index: Int) {
         keypad = index
-        Native.setKeypad(player, index)
+        main.removeCallbacks(delayedRelease)
+        if (index >= 0) {
+            pressedAt = android.os.SystemClock.uptimeMillis()
+            Native.setKeypad(player, index)
+        } else {
+            val held = android.os.SystemClock.uptimeMillis() - pressedAt
+            if (held >= MIN_HOLD_MS) Native.setKeypad(player, -1)
+            else main.postDelayed(delayedRelease, MIN_HOLD_MS - held)
+        }
     }
+
+    private const val MIN_HOLD_MS = 50L
 
     @Synchronized fun setTouchPause(down: Boolean) {
         touchBits = if (down) 1 shl START else 0
@@ -99,6 +118,7 @@ object Controller {
     /** Clears held buttons, e.g. when the game loses the screen. */
     @Synchronized fun releaseAll() {
         keyBits = 0; hatBits = 0; touchBits = 0; lx = 0; ly = 0; keypad = -1
+        main.removeCallbacks(delayedRelease)
         Native.setKeypad(player, -1)
         push()
     }

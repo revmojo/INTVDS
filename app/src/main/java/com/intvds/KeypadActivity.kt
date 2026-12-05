@@ -21,6 +21,7 @@ class KeypadActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        window.decorView
         window.insetsController?.let {
             it.hide(WindowInsets.Type.systemBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

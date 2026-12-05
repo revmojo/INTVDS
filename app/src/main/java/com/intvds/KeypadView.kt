@@ -44,6 +44,7 @@ class KeypadView(context: Context) : View(context) {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     private val small = Paint(text).apply { typeface = Typeface.DEFAULT }
+    private val tiny = Paint(small).apply { alpha = 170 }
 
     init {
         Controller.listener = { postInvalidate() }
@@ -65,12 +66,13 @@ class KeypadView(context: Context) : View(context) {
             keyRects[i].set(cx + g, cy + g, cx + cellW - g, cy + cellH - g)
         }
         val side = (w - gridW) / 2f
-        val bw = side * 0.7f
-        val bh = minOf(h * 0.22f, bw)
+        val bw = side * 0.8f
+        val bh = minOf(h * 0.24f, bw * 1.1f)
         playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
         pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)
         text.textSize = cellH * 0.34f
         small.textSize = cellH * 0.16f
+        tiny.textSize = minOf(cellH * 0.11f, bw * 0.13f)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -85,7 +87,7 @@ class KeypadView(context: Context) : View(context) {
             val p = if (labels[i].length > 1) small else text
             canvas.drawText(labels[i], r.centerX(), r.centerY() - (p.descent() + p.ascent()) / 2, p)
         }
-        drawButton(canvas, playerRect, "P${Controller.player + 1}", "tap to switch", false)
+        drawButton(canvas, playerRect, "P${Controller.player + 1}", "switch", false)
         drawButton(canvas, pauseRect, "PAUSE", "", pausePointer >= 0)
     }
 
@@ -94,8 +96,7 @@ class KeypadView(context: Context) : View(context) {
         c.drawRoundRect(r, 24f, 24f, stroke)
         val p = if (label.length > 2) small else text
         c.drawText(label, r.centerX(), r.centerY() - (p.descent() + p.ascent()) / 2, p)
-        if (sub.isNotEmpty()) c.drawText(sub, r.centerX(), r.bottom - small.textSize * 0.6f, small.apply { alpha = 160 })
-        small.alpha = 255
+        if (sub.isNotEmpty()) c.drawText(sub, r.centerX(), r.bottom - tiny.textSize * 0.8f, tiny)
     }
 
     private fun keyAt(x: Float, y: Float): Int = keyRects.indexOfFirst { it.contains(x, y) }
