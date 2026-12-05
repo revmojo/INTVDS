@@ -30,6 +30,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         private set
     var selectedArt: android.net.Uri? = null
         private set
+    /** Year, publisher, genre, players of the selected game, if scraped. */
+    var selectedInfo: String? = null
+        private set
+    private var scrapedInfo: Map<String, Scraper.Info> = emptyMap()
+    private var scraping = false
     private var selectedEntry: Folders.Entry? = null
     /** Name of the running game, for its save state file. */
     private var currentGame: String? = null
@@ -198,13 +203,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         })
         Thread {
             val games = folders.roms()
-            val art = folders.art()
+            // Art from the box art folder wins over scraped art.
+            val art = Scraper(this).art() + folders.art()
+            val info = Scraper(this).info()
             runOnUiThread {
                 if (running || isFinishing) return@runOnUiThread
+                scrapedInfo = info
                 val view = LibraryView(this, games, art, ::launch, { showSetup() }) { e, uri ->
                     selectedEntry = e
                     selectedName = Folders.displayName(e)
                     selectedArt = uri
+                    selectedInfo = scrapedInfo[e.name]?.line()?.ifEmpty { null }
                     bottomScreen?.refresh()
                 }
                 library = view
@@ -339,6 +348,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             items += SettingsDrawer.Item("Close game") { closeGame() }
         } else {
             items += SettingsDrawer.Item("Back to ${if (library != null) "library" else "setup"}") { drawer.close() }
+            if (library != null) items += SettingsDrawer.Item(if (scraping) "Scraping…" else "Scrape art & info") { scrape() }
         }
         items += SettingsDrawer.Item("Folders") { closeGame(toLibrary = false); showSetup() }
         items += SettingsDrawer.Item("Quit INTVDS") { quit() }
@@ -347,6 +357,34 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             if (running) selectedName?.let { "Playing ${it.substringBefore(" (")}" } ?: "Playing" else null,
             items
         )
+    }
+
+    /** Downloads box art and game info for the whole game folder, then reloads the library. */
+    private fun scrape() {
+        drawer.close()
+        if (scraping || library == null) return
+        scraping = true
+        library?.setStatus("Scraping: getting the game lists…")
+        Thread {
+            val games = folders.roms()
+            val result = try {
+                Scraper(this).scrape(games) { done, total ->
+                    runOnUiThread { library?.setStatus("Scraping art & info: $done of $total…") }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "scrape failed", e); null
+            }
+            runOnUiThread {
+                scraping = false
+                if (result == null) {
+                    library?.setStatus(null)
+                    toast("Couldn't reach the libretro databases. Check the Wi-Fi and try again.")
+                } else {
+                    toast("Scraped: box art for ${result.first}, info for ${result.second} of ${games.size} games")
+                    if (!running && library != null) showLibrary()
+                }
+            }
+        }.start()
     }
 
     private fun saveState() {

@@ -44,6 +44,11 @@ class LibraryView(
         private set
 
     val grid = GridView(context)
+    private val status = TextView(context)
+    private var idleStatus: CharSequence = ""
+
+    /** Replaces the game count in the header (e.g. scraping progress); null puts it back. */
+    fun setStatus(text: String?) { status.text = text?.let { "   $it" } ?: idleStatus }
     private val tileW = 230                       // px; the Thor's top screen fits 7 across
     private val artH = (tileW * 680f / 498f).toInt() // ES-DE covers are 498x680
 
@@ -64,12 +69,13 @@ class LibraryView(
             setTextColor(CREAM)
         })
         val withArt = games.count { art.containsKey(key(it)) }
-        header.addView(TextView(context).apply {
+        header.addView(status.apply {
             text = "   ${games.size} game${if (games.size == 1) "" else "s"}" +
-                if (art.isEmpty()) "  ·  no box art folder" else "  ·  $withArt with box art"
+                if (art.isEmpty()) "  ·  no box art yet (Back › Scrape art & info)" else "  ·  $withArt with box art"
             textSize = 18f
             setTextColor(MUTED)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        idleStatus = status.text
         header.addView(Button(context).apply {
             text = "Folders"
             textSize = 18f

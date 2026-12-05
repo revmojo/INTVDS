@@ -51,7 +51,7 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
                 keypad = null
                 info = GameInfoView(context) { game.playSelected() }.also { setContentView(it) }
             }
-            info?.show(game.selectedName, game.selectedArt)
+            info?.show(game.selectedName, game.selectedArt, game.selectedInfo)
         }
     }
 

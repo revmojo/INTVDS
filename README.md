@@ -51,3 +51,9 @@ Gamepad (either screen; Thor routes it to the last-touched screen): d-pad or lef
 (stick gives 16 directions), A = right action, B = left action, X = top action, Y = last keypad key,
 Start = pause, Select = swap controllers, L2/R2 = Clear/Enter, L3/R3 = 0/5.
 Keypad screen: 12 keys, P1/P2 switch (moves gamepad and keypad together), Pause. Back opens the settings menu.
+
+Scraping: in the library, Back › Scrape art & info downloads box art (or the title screen) and
+game info (year, publisher, genre, players) from libretro's public databases, no account
+needed. Games are matched by checksum (file name as a fallback). Results are kept in app
+storage; covers in the box art folder take priority over scraped ones. The selected game's
+info shows on the bottom screen.

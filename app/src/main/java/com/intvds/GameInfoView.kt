@@ -31,6 +31,11 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         setTextColor(Color.rgb(0xB5, 0xA4, 0x8E))
         setPadding(0, 8, 0, 0)
     }
+    private val details = TextView(context).apply {
+        textSize = 19f
+        setTextColor(Color.rgb(0xF1, 0xE7, 0xD6))
+        setPadding(0, 18, 0, 0)
+    }
     private val hint = TextView(context).apply {
         textSize = 22f
         setTextColor(Color.rgb(0xD9, 0xB4, 0x5A))
@@ -48,7 +53,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         val col = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(60, 0, 0, 0)
-            addView(title); addView(sub); addView(hint)
+            addView(title); addView(sub); addView(details); addView(hint)
         }
         addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.58f))
         setOnClickListener { onPlay() }
@@ -57,7 +62,9 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         show(null, null)
     }
 
-    fun show(name: String?, art: Uri?) {
+    fun show(name: String?, art: Uri?, info: String? = null) {
+        details.text = info.orEmpty()
+        details.visibility = if (info.isNullOrEmpty()) GONE else VISIBLE
         if (name == null) {
             title.text = "INTVDS"
             sub.text = "Pick a game on the top screen"
