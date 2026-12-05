@@ -28,7 +28,11 @@ The main screen is a **library**: every game as a box-art tile (a title tile whe
 Art is matched by file name; anything after `__` is ignored. The art folder can be a plain folder of
 images or a scraper media folder: ES-DE `covers` and Cocoon `icon` are found automatically, also
 under an `intellivision` sub-folder. While the library shows, the bottom screen shows the selected
-game (tap it to play). D-pad moves, A plays, B exits; Back during a game returns to the library.
+game (tap it to play). D-pad moves, A plays.
+
+Settings menu: the handheld's Back button (from either screen, or B outside a game) opens a
+drawer from the left with Resume game / Close game (in a game), Folders and Quit INTVDS. The
+game pauses while it is open. D-pad and A, or touch; B, Back or a tap outside closes it.
 The BIOS files are copied into app-private storage and the chosen game into the cache before it
 loads, because the core needs real file paths. Nothing is bundled with the app.
 
@@ -40,4 +44,4 @@ For tests, with folders already set:
 Gamepad (either screen; Thor routes it to the last-touched screen): d-pad or left stick = disc
 (stick gives 16 directions), A = right action, B = left action, X = top action, Y = last keypad key,
 Start = pause, Select = swap controllers, L2/R2 = Clear/Enter, L3/R3 = 0/5.
-Keypad screen: 12 keys, P1/P2 switch (moves gamepad and keypad together), Pause. Back exits.
+Keypad screen: 12 keys, P1/P2 switch (moves gamepad and keypad together), Pause. Back opens the settings menu.

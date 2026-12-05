@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -260,15 +261,19 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         bottomScreen = null
     }
 
+    private var resumed = false
+
     override fun onResume() {
         super.onResume()
+        resumed = true
         hideSystemBars()
-        if (running) Native.setPaused(false)
+        if (running && !menuOpen) Native.setPaused(false)
         if (running || library != null) showKeypad()
     }
 
     override fun onPause() {
         super.onPause()
+        resumed = false
         if (running) { Controller.releaseAll(); Native.setPaused(true) }
     }
 
@@ -294,21 +299,75 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (current?.get() === this) current = null
     }
 
-    @Deprecated("Back exits the game")
-    override fun onBackPressed() = exitGame()
+    // ---------- settings menu (the handheld's Back button) ----------
 
-    /** Back from a game returns to the library; Back from the library leaves the app. */
-    fun exitGame() {
-        if (!running) { hideKeypad(); finish(); return }
-        Controller.releaseAll()
-        Native.setSurface(null)
-        Native.stop()
-        running = false
-        bottomScreen?.refresh()
-        showLibrary()
+    private val drawer by lazy { SettingsDrawer(this).also { it.onClosed = ::menuClosed } }
+    private var screenRoot: FrameLayout? = null
+    val menuOpen get() = screenRoot != null && drawer.isOpen
+
+    /** Every screen goes under the settings drawer, so the menu can open over any of them. */
+    override fun setContentView(view: View) {
+        val root = screenRoot ?: FrameLayout(this).also { screenRoot = it; super.setContentView(it) }
+        root.removeAllViews()
+        drawer.dismissNow()
+        root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(drawer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 
+    /** Back (from either screen): opens the menu, or closes it if it's open. */
+    fun toggleMenu() {
+        if (keypadDisplayId < 0) { finish(); return }   // the "dual-screen required" notice
+        if (drawer.isOpen) { drawer.close(); return }
+        if (running) { Controller.releaseAll(); Native.setPaused(true) }   // the game waits under the menu
+        val items = ArrayList<SettingsDrawer.Item>()
+        if (running) {
+            items += SettingsDrawer.Item("Resume game") { drawer.close() }
+            items += SettingsDrawer.Item("Close game") { closeGame() }
+        } else {
+            items += SettingsDrawer.Item("Back to ${if (library != null) "library" else "setup"}") { drawer.close() }
+        }
+        items += SettingsDrawer.Item("Folders") { closeGame(toLibrary = false); showSetup() }
+        items += SettingsDrawer.Item("Quit INTVDS") { quit() }
+        drawer.open(
+            "INTVDS",
+            if (running) selectedName?.let { "Playing ${it.substringBefore(" (")}" } ?: "Playing" else null,
+            items
+        )
+    }
+
+    private fun menuClosed() {
+        if (running && resumed) { Controller.releaseAll(); Native.setPaused(false) }
+    }
+
+    /** Stops the running game, if any, and (normally) goes back to the library. */
+    private fun closeGame(toLibrary: Boolean = true) {
+        drawer.dismissNow()
+        if (running) {
+            Controller.releaseAll()
+            Native.setSurface(null)
+            Native.stop()
+            running = false
+            bottomScreen?.refresh()
+        }
+        if (toLibrary) showLibrary()
+    }
+
+    private fun quit() {
+        closeGame(toLibrary = false)
+        hideKeypad()
+        finish()
+    }
+
+    @Deprecated("Back opens the settings menu")
+    override fun onBackPressed() = toggleMenu()
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (menuOpen) return drawer.handleKey(event)
+        // The handheld's Back button (and B outside a game) opens the settings menu.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK || (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) toggleMenu()
+            return true
+        }
         if (running) return Controller.handleKey(event) || super.dispatchKeyEvent(event)
         // Library and setup screens: d-pad moves focus as usual, A selects, B goes back.
         val lib = library
@@ -325,13 +384,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         }
         return when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_A -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER))
-            KeyEvent.KEYCODE_BUTTON_B -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_BACK))
             else -> super.dispatchKeyEvent(event)
         }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        (running && Controller.handleMotion(event)) || super.dispatchGenericMotionEvent(event)
+        (running && !menuOpen && Controller.handleMotion(event)) || super.dispatchGenericMotionEvent(event)
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =

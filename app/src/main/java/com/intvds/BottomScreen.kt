@@ -61,17 +61,17 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Back and the open settings menu are handled by the top screen.
+        if (game.menuOpen || event.keyCode == KeyEvent.KEYCODE_BACK) return game.dispatchKeyEvent(event)
         // Gamepad focus follows the last-touched screen on the Thor, so forward pad input from here too.
         if (game.inGame) return Controller.handleKey(event) || super.dispatchKeyEvent(event)
-        // Library: the top screen's grid handles d-pad / A / B, whichever screen has focus.
-        if (event.keyCode != KeyEvent.KEYCODE_BACK) return game.dispatchKeyEvent(event)
-        return super.dispatchKeyEvent(event)
+        // Library: the top screen handles d-pad / A / B, whichever screen has focus.
+        return game.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        (game.inGame && Controller.handleMotion(event)) || super.dispatchGenericMotionEvent(event)
+        (game.inGame && !game.menuOpen && Controller.handleMotion(event)) || super.dispatchGenericMotionEvent(event)
 
-    // Back: leaves the game for the library, or leaves the app from the library.
-    @Deprecated("Back exits the game")
-    override fun onBackPressed() = game.exitGame()
+    @Deprecated("Back opens the settings menu")
+    override fun onBackPressed() = game.toggleMenu()
 }

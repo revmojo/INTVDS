@@ -35,7 +35,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         textSize = 22f
         setTextColor(Color.rgb(0xD9, 0xB4, 0x5A))
         setPadding(0, 48, 0, 0)
-        text = "A  or tap here  ·  Play\nB  ·  Exit"
+        text = "A  or tap here  ·  Play\nBack  ·  Menu"
     }
     private var shown: Uri? = null
 
