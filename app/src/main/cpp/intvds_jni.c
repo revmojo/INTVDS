@@ -166,8 +166,8 @@ static void audio_open(void)
     AAudioStreamBuilder_setChannelCount(b, 2);
     AAudioStreamBuilder_setSampleRate(b, SAMPLE_RATE);
     AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_MEDIA);   /* USAGE_GAME got -42 dB gain on the Thor */
-    AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
+    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME);
+    AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_SONIFICATION);
     AAudioStreamBuilder_setErrorCallback(b, audio_error_cb, NULL);
     if (AAudioStreamBuilder_openStream(b, &g_stream) != AAUDIO_OK) {
         LOGW("AAudio open failed, falling back to timer pacing");
