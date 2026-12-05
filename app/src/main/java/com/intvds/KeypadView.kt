@@ -1,0 +1,164 @@
+package com.intvds
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+
+/**
+ * Intellivision hand-controller keypad: a 3x4 grid (1-9, Clear, 0, Enter) in the middle,
+ * a P1/P2 switch on the left and a Pause button on the right.
+ *
+ * Hit-testing uses the grid cells, so overlay art can later be laid over the grid (Milestone 3).
+ * The real controller can only report one key at a time: with several fingers down, the most
+ * recently pressed key wins, and lifting it falls back to a key that is still held.
+ */
+class KeypadView(context: Context) : View(context) {
+
+    private val labels = arrayOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "CLEAR", "0", "ENTER")
+
+    private val keyRects = Array(12) { RectF() }
+    private val playerRect = RectF()
+    private val pauseRect = RectF()
+
+    private val pointerKey = HashMap<Int, Int>()   // pointer id -> key index (-1 = none)
+    private val pressOrder = ArrayList<Int>()      // pointer ids, oldest first
+    private var activeKey = -1
+    private var pausePointer = -1
+
+    private val gold = Color.rgb(0xD9, 0xB4, 0x5A)
+    private val bg = Color.rgb(0x1B, 0x13, 0x0D)
+    private val keyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x2A, 0x1D, 0x12) }
+    private val keyDown = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x7A, 0x5A, 0x1E) }
+    private val padFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xC8, 0x46, 0x2F) }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 4f; color = gold
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0xF1, 0xE2, 0xBF); textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val small = Paint(text).apply { typeface = Typeface.DEFAULT }
+
+    init {
+        Controller.listener = { postInvalidate() }
+        isHapticFeedbackEnabled = true
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        // Grid: 3 columns x 4 rows, keys slightly wider than tall, centred.
+        val pad = h * 0.05f
+        val gridH = h - 2 * pad
+        val cellH = gridH / 4f
+        val cellW = minOf(cellH * 1.25f, w * 0.6f / 3f)
+        val gridW = cellW * 3f
+        val left = (w - gridW) / 2f
+        for (i in 0 until 12) {
+            val cx = left + (i % 3) * cellW
+            val cy = pad + (i / 3) * cellH
+            val g = minOf(cellW, cellH) * 0.06f
+            keyRects[i].set(cx + g, cy + g, cx + cellW - g, cy + cellH - g)
+        }
+        val side = (w - gridW) / 2f
+        val bw = side * 0.7f
+        val bh = minOf(h * 0.22f, bw)
+        playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
+        pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)
+        text.textSize = cellH * 0.34f
+        small.textSize = cellH * 0.16f
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(bg)
+        val grid = RectF(keyRects[0].left, keyRects[0].top, keyRects[11].right, keyRects[11].bottom)
+        grid.inset(-16f, -16f)
+        canvas.drawRoundRect(grid, 24f, 24f, padFill)
+        for (i in 0 until 12) {
+            val r = keyRects[i]
+            canvas.drawRoundRect(r, 18f, 18f, if (i == activeKey) keyDown else keyFill)
+            canvas.drawRoundRect(r, 18f, 18f, stroke)
+            val p = if (labels[i].length > 1) small else text
+            canvas.drawText(labels[i], r.centerX(), r.centerY() - (p.descent() + p.ascent()) / 2, p)
+        }
+        drawButton(canvas, playerRect, "P${Controller.player + 1}", "tap to switch", false)
+        drawButton(canvas, pauseRect, "PAUSE", "", pausePointer >= 0)
+    }
+
+    private fun drawButton(c: Canvas, r: RectF, label: String, sub: String, down: Boolean) {
+        c.drawRoundRect(r, 24f, 24f, if (down) keyDown else keyFill)
+        c.drawRoundRect(r, 24f, 24f, stroke)
+        val p = if (label.length > 2) small else text
+        c.drawText(label, r.centerX(), r.centerY() - (p.descent() + p.ascent()) / 2, p)
+        if (sub.isNotEmpty()) c.drawText(sub, r.centerX(), r.bottom - small.textSize * 0.6f, small.apply { alpha = 160 })
+        small.alpha = 255
+    }
+
+    private fun keyAt(x: Float, y: Float): Int = keyRects.indexOfFirst { it.contains(x, y) }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = e.actionIndex
+                val id = e.getPointerId(i)
+                val x = e.getX(i); val y = e.getY(i)
+                when {
+                    playerRect.contains(x, y) -> {
+                        Controller.setKeypad(-1)
+                        Controller.setPlayer(1 - Controller.player)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    pauseRect.contains(x, y) -> {
+                        pausePointer = id
+                        Controller.setTouchPause(true)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    else -> {
+                        pointerKey[id] = keyAt(x, y)
+                        pressOrder.remove(id); pressOrder.add(id)
+                    }
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until e.pointerCount) {
+                    val id = e.getPointerId(i)
+                    if (pointerKey.containsKey(id)) {
+                        val k = keyAt(e.getX(i), e.getY(i))
+                        if (k != pointerKey[id]) {
+                            pointerKey[id] = k
+                            pressOrder.remove(id); pressOrder.add(id)  // sliding onto a key = new press
+                        }
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                val ids = if (e.actionMasked == MotionEvent.ACTION_CANCEL)
+                    (0 until e.pointerCount).map { e.getPointerId(it) } else listOf(e.getPointerId(e.actionIndex))
+                for (id in ids) {
+                    pointerKey.remove(id); pressOrder.remove(id)
+                    if (id == pausePointer) { pausePointer = -1; Controller.setTouchPause(false) }
+                }
+                if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) {
+                    pointerKey.clear(); pressOrder.clear()
+                    if (pausePointer >= 0) { pausePointer = -1; Controller.setTouchPause(false) }
+                }
+            }
+        }
+        updateActiveKey()
+        invalidate()
+        return true
+    }
+
+    private fun updateActiveKey() {
+        val k = pressOrder.asReversed().map { pointerKey[it] ?: -1 }.firstOrNull { it >= 0 } ?: -1
+        if (k != activeKey) {
+            activeKey = k
+            Controller.setKeypad(k)
+            if (k >= 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+}

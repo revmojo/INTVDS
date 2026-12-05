@@ -1,0 +1,108 @@
+diff --git a/link.T b/link.T
+index b0c262d..6824e0c 100644
+--- a/link.T
++++ b/link.T
+@@ -1,5 +1,5 @@
+ {
+-   global: retro_*;
++   global: retro_*; freeintv_*;
+    local: *;
+ };
+ 
+diff --git a/src/intvds_ext.h b/src/intvds_ext.h
+new file mode 100644
+index 0000000..faed784
+--- /dev/null
++++ b/src/intvds_ext.h
+@@ -0,0 +1,34 @@
++#ifndef INTVDS_EXT_H
++#define INTVDS_EXT_H
++/*
++	INTVDS extension to FreeIntv (GPLv2 or later, same as FreeIntv).
++
++	Lets a host app feed the 12-key keypad directly, without going through
++	the libretro joypad or pointer paths. Intended for a frontend that draws
++	its own keypad (for example on a second screen) and calls these from any
++	thread. Values are read once per retro_run().
++*/
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* Raw hand-controller code for player 0 or 1 (libretro port numbering,
++   so the core's Select-swap still applies). Use the K_* codes from
++   controller.h (K_1 = 0x81 ... K_E = 0x28). 0 means "no key held".
++   While non-zero it replaces that player's disc/button state for the
++   frame, because the real hardware cannot read keypad and disc together. */
++void freeintv_set_keypad_raw(unsigned player, unsigned code);
++
++/* Convenience: index 0-11 in keypad order 1,2,3,4,5,6,7,8,9,Clear,0,Enter.
++   Any other index (for example -1) releases the keypad. */
++void freeintv_set_keypad_index(unsigned player, int index);
++
++/* Returns 1 so a host can check at runtime (dlsym) that the patch is present. */
++int freeintv_ext_version(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/src/libretro.c b/src/libretro.c
+index 5c135ab..3e75972 100644
+--- a/src/libretro.c
++++ b/src/libretro.c
+@@ -44,6 +44,7 @@
+ #include "banner.h"
+ #include "keypad_frame_graphic.h"
+ #include "default_keypad_image.h"
++#include "intvds_ext.h"
+ 
+ #define DefaultFPS 60
+ #define MaxWidth 352
+@@ -1203,6 +1204,34 @@ void retro_unload_game(void)
+ 	quit(0);
+ }
+ 
++/* ---- INTVDS: raw keypad input from the host app (see intvds_ext.h) ---- */
++static volatile int ext_keypad[2] = { 0, 0 };
++
++void freeintv_set_keypad_raw(unsigned player, unsigned code)
++{
++	if (player > 1) return;
++	__atomic_store_n(&ext_keypad[player], (int)(code & 0xFF), __ATOMIC_RELAXED);
++}
++
++void freeintv_set_keypad_index(unsigned player, int index)
++{
++	freeintv_set_keypad_raw(player, (index >= 0 && index < 12) ? (unsigned)keypadStates[index] : 0);
++}
++
++int freeintv_ext_version(void) { return 1; }
++
++static void apply_ext_keypad(void)
++{
++	int p, code;
++	for (p = 0; p < 2; p++)
++	{
++		code = __atomic_load_n(&ext_keypad[p], __ATOMIC_RELAXED);
++		if (code)
++			setControllerInput(p, code);
++	}
++}
++/* ---- end INTVDS ---- */
++
+ void retro_run(void)
+ {
+ 	int c, i, j, k, l;
+@@ -1333,6 +1362,9 @@ void retro_run(void)
+ 			keyboardChange = false;
+ 		}
+ 
++		// INTVDS: host keypad wins over joypad/keyboard for this frame
++		apply_ext_keypad();
++
+ 		// grab frame
+ 		Run();
+ 

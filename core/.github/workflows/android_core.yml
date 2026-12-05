@@ -1,0 +1,29 @@
+# Builds the patched FreeIntv core and the headless runner for arm64-v8a
+# (AYN Thor) with the NDK that GitHub's Ubuntu runners already have, then
+# runs the desktop build of the runner as a smoke test (no BIOS needed).
+name: android-core
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get FreeIntv at the pinned commit and apply the keypad patch
+        run: |
+          git clone https://github.com/libretro/FreeIntv.git ../FreeIntv
+          git -C ../FreeIntv checkout "$(cat FREEINTV_COMMIT)"
+          git -C ../FreeIntv apply "$PWD/patches/freeintv_intvds_keypad.patch"
+      - name: Desktop build and smoke test
+        run: |
+          cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host -j
+          mkdir -p /tmp/nobios
+          ./build-host/headless_runner build-host/libfreeintv_libretro.so ../FreeIntv/open-content/4-Tris/4-tris.rom /tmp/nobios 120 frame.ppm --key 0:4:10:20 | grep -E "extension|key |ran"
+      - name: Android arm64 build
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ./build_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freeintv-arm64-v8a
+          path: |
+            build-android-arm64-v8a/libfreeintv_libretro.so
+            build-android-arm64-v8a/headless_runner

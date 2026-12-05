@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <application
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+        android:isGame="true"
+        android:appCategory="game">
+
+        <!-- Lets both screens' Activities stay resumed at once (Android 10 needs the opt-in). -->
+        <meta-data android:name="android.allow_multiple_resumed_activities" android:value="true" />
+
+        <!-- Top (default) display: the game. -->
+        <activity
+            android:name=".GameActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Bottom display ("Screen-2"): the 12-key keypad. Own task so it can live on another display. -->
+        <activity
+            android:name=".KeypadActivity"
+            android:exported="false"
+            android:taskAffinity="com.intvds.keypad"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:launchMode="singleInstance"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode" />
+    </application>
+</manifest>

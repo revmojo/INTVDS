@@ -1,0 +1,12 @@
+.gradle/
+build/
+app/.cxx/
+local.properties
+.idea/
+*.iml
+.DS_Store
+# Never commit BIOS or ROM files
+*.int
+*.rom
+exec.bin
+grom.bin
