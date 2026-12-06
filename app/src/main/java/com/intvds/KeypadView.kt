@@ -43,6 +43,8 @@ class KeypadView(context: Context) : View(context) {
     private var overlayIndex = 0
     private var overlayPlayer = -1
     private var overlayBitmap: Bitmap? = null
+    /** The screen colour behind the card: the card's own background, sampled from its edges. */
+    private var overlayBg = 0
     private var overlayLoading: Overlays.Overlay? = null
     private val playerRect = RectF()
     private val pauseRect = RectF()
@@ -97,13 +99,38 @@ class KeypadView(context: Context) : View(context) {
             val bmp = try {
                 context.contentResolver.openInputStream(o.entry.uri)?.use { BitmapFactory.decodeStream(it) }
             } catch (_: Exception) { null }
+            val edge = bmp?.let(::edgeColor)
             post {
                 if (overlayLoading != o) return@post
                 overlayBitmap = bmp
+                overlayBg = edge ?: bg
                 layout(width, height)
                 invalidate()
             }
         }.start()
+    }
+
+    /**
+     * The most common colour down the left and right edges of the shown part of the card, a
+     * few pixels in (clear of the anti-aliased outline). Colours are grouped coarsely so print
+     * noise in a scan doesn't split them; the result is the average of the biggest group.
+     */
+    private fun edgeColor(card: Bitmap): Int? {
+        val groups = HashMap<Int, IntArray>()   // bucket -> [count, r, g, b]
+        val y0 = (card.height * CROP_TOP).toInt()
+        val y1 = (card.height * CROP_BOTTOM).toInt() - 1
+        val inset = maxOf(2, card.width / 60)
+        for (x in listOf(inset, inset + 2, card.width - 1 - inset, card.width - 3 - inset)) {
+            for (y in y0..y1 step 2) {
+                val c = card.getPixel(x, y)
+                if (Color.alpha(c) < 200) continue
+                val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+                val a = groups.getOrPut((r / 24) * 10000 + (g / 24) * 100 + b / 24) { IntArray(4) }
+                a[0]++; a[1] += r; a[2] += g; a[3] += b
+            }
+        }
+        val best = groups.values.maxByOrNull { it[0] } ?: return null
+        return Color.rgb(best[1] / best[0], best[2] / best[0], best[3] / best[0])
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = layout(w, h)
@@ -176,8 +203,8 @@ class KeypadView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(bg)
         val card = overlayBitmap
+        canvas.drawColor(if (card != null) overlayBg else bg)
         if (card != null) {
             canvas.drawBitmap(card, cardSrc, cardRect, bitmapPaint)
             if (activeKey >= 0) {
