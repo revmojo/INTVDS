@@ -465,7 +465,7 @@ class LibraryView(
                     namePaint.textSize = 26f * scale
                     drawWrapped(canvas, Folders.displayName(games[i]).substringBefore(" ("), rect, namePaint)
                 }
-                shade.color = Color.argb((ad.coerceAtMost(3f) * 60).toInt(), 0x1B, 0x13, 0x0D)
+                shade.color = Color.argb((ad.coerceAtMost(3f) * 60).toInt(), 0, 0, 0)
                 canvas.drawRect(rect, shade)
                 if (i == current && ad < 0.5f) canvas.drawRoundRect(rect, 10f, 10f, ring)
             }
@@ -517,7 +517,7 @@ class LibraryView(
             }
         } catch (_: Exception) { null }
 
-        private val BG = Color.rgb(0x1B, 0x13, 0x0D)
+        private val BG = Color.BLACK
         private const val ZOOM = 1.08f
         private val TILE = Color.rgb(0x3A, 0x26, 0x16)
         private val GOLD = Color.rgb(0xD9, 0xB4, 0x5A)

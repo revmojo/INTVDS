@@ -892,7 +892,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             text = "$title\n\n$body"
             textSize = 22f
             setTextColor(Color.rgb(0xF1, 0xE7, 0xD6))
-            setBackgroundColor(Color.rgb(0x1B, 0x13, 0x0D))
+            setBackgroundColor(Color.BLACK)
             gravity = Gravity.CENTER
             setPadding(80, 80, 80, 80)
         }
@@ -919,7 +919,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         private const val REQ_OVERLAYS = 5
         private val PLAY_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
-        private val BG = Color.rgb(0x1B, 0x13, 0x0D)
+        private val BG = Color.BLACK
         private val GOLD = Color.rgb(0xD9, 0xB4, 0x5A)
         var current: WeakReference<GameActivity>? = null
     }

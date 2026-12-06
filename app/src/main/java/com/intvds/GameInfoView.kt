@@ -65,7 +65,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
     private var shown: Uri? = null
 
     init {
-        setBackgroundColor(Color.rgb(0x1B, 0x13, 0x0D))
+        setBackgroundColor(Color.BLACK)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(70, 70, 70, 70)

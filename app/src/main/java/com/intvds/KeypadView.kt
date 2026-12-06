@@ -59,7 +59,7 @@ class KeypadView(context: Context) : View(context) {
     private var pausePointer = -1
 
     private val gold = Color.rgb(0xD9, 0xB4, 0x5A)
-    private val bg = Color.rgb(0x1B, 0x13, 0x0D)
+    private val bg = Color.BLACK
     private val keyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x2A, 0x1D, 0x12) }
     private val keyDown = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x7A, 0x5A, 0x1E) }
     private val padFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xC8, 0x46, 0x2F) }

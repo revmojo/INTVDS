@@ -56,7 +56,7 @@ class ManualView(context: Context, pdf: File, private val title: String, private
     private var at = 0
 
     init {
-        setBackgroundColor(Color.rgb(0x10, 0x0B, 0x07))
+        setBackgroundColor(Color.BLACK)
         row = LinearLayout(context).apply {
             pivotX = 0f; pivotY = 0f
             orientation = LinearLayout.HORIZONTAL
