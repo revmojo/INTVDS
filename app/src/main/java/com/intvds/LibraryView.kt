@@ -54,8 +54,8 @@ class LibraryView(
 
     /** Replaces the game count in the header (e.g. scraping progress); null puts it back. */
     fun setStatus(text: String?) { status.text = text?.let { "   $it" } ?: idleStatus }
-    // px; the Thor's top screen fits 7 tiles across in the grid, 5 large ones
-    private val tileW = if (mode == Mode.LARGE) 340 else 230
+    // px; on the Thor's top screen the grid fits 6 tiles across, large tiles 4
+    private val tileW = if (mode == Mode.LARGE) 400 else 270
     private val artH = (tileW * 680f / 498f).toInt() // ES-DE covers are 498x680
 
     init {
