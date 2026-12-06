@@ -3,7 +3,6 @@ package com.intvds
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.Gravity
 import android.widget.ImageView
@@ -19,7 +18,6 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
 
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
-        background = GradientDrawable().apply { cornerRadius = 18f; setColor(Color.rgb(0x3A, 0x26, 0x16)) }
     }
     private val title = TextView(context).apply {
         textSize = 34f
