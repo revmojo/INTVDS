@@ -100,7 +100,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             setBackgroundColor(BG)
             setPadding(120, 60, 120, 60)
         }
-        col.addView(label("Choose your folders", 30f).apply { typeface = HeaderFont.get(this@GameActivity) })
+        col.addView(label("Choose your folders", 24f).apply { typeface = HeaderFont.get(this@GameActivity) })
         col.addView(label("INTVDS never ships BIOS or game files. Pick the folders on this device where yours are.", 18f, dim = true))
         col.addView(spacer(), LinearLayout.LayoutParams(1, 40))
         col.addView(rowWrap(row(

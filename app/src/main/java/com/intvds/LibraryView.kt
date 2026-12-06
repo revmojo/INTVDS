@@ -59,11 +59,11 @@ class LibraryView(
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12, 0, 12, 20)
+            setPadding(12, 0, 12, 60)
         }
         header.addView(TextView(context).apply {
             text = "Library"
-            textSize = 30f
+            textSize = 24f
             typeface = HeaderFont.get(context)
             setTextColor(CREAM)
         })

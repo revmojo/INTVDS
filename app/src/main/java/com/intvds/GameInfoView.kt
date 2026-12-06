@@ -33,7 +33,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
         scaleType = ImageView.ScaleType.FIT_CENTER
     }
     private val title = FitTitle(context).apply {
-        textSize = 34f
+        textSize = 27f
         typeface = HeaderFont.get(context)
         setTextColor(Color.rgb(0xF1, 0xE7, 0xD6))
     }
