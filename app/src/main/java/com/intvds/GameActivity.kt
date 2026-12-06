@@ -354,6 +354,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun start(biosDir: File, rom: File) {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val surface = GameSurfaceView(this)
+        surface.mode = pictureMode
+        gameSurface = surface
         surface.holder.addCallback(this)
         root.addView(surface, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
@@ -443,6 +445,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     }
 
     /** Back (from either screen): opens the menu, or closes it if it's open. */
+    private var gameSurface: GameSurfaceView? = null
+
+    /** Shape and scaling of the game picture (see [GameSurfaceView.Mode]). Remembered between runs. */
+    private var pictureMode: GameSurfaceView.Mode
+        get() = getSharedPreferences("settings", MODE_PRIVATE).getString("picture", null)
+            ?.let { n -> GameSurfaceView.Mode.entries.firstOrNull { it.name == n } } ?: GameSurfaceView.Mode.FILL
+        set(m) {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putString("picture", m.name).apply()
+            gameSurface?.mode = m
+        }
+
     /** CRT look for the game picture (scanlines, mask, curvature). Remembered between runs. */
     private var crt: Boolean
         get() = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("crt", false)
@@ -471,6 +484,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             crt = !crt
             drawer.close()
             toast(if (crt) "CRT filter on" else "CRT filter off")
+        }
+        items += SettingsDrawer.Item("Picture: ${pictureMode.label}") {
+            val all = GameSurfaceView.Mode.entries
+            pictureMode = all[(pictureMode.ordinal + 1) % all.size]
+            drawer.close()
+            toast("Picture: ${pictureMode.label}")
         }
         items += SettingsDrawer.Item("Folders") { closeGame(toLibrary = false); showSetup() }
         items += SettingsDrawer.Item("Quit INTVDS") { quit() }

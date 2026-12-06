@@ -66,6 +66,10 @@ OpenGL ES; with the filter on, a shader adds scanlines (wider on bright lines), 
 aperture-grille mask, a little horizontal softness, slight screen curvature and a vignette.
 Off draws sharp pixels.
 
+Picture shape: Back › Picture cycles through Fill (full height, square pixels, 352:224, the
+default), 4:3 (a classic TV shape, 1440x1080 on the Thor) and Integer (the largest whole-number
+scale, 4x = 1408x896, so every pixel is the same size). Remembered.
+
 Controller overlays (optional): Folders › Overlays folder. Pick the folder with your overlay
 images (one card per game, named like the game, e.g. "Astrosmash.png"; a folder holding an
 unzipped overlay pack also works). INTVDS never ships overlays. When a game starts, its card
