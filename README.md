@@ -66,6 +66,10 @@ OpenGL ES; with the filter on, a shader adds scanlines (wider on bright lines), 
 aperture-grille mask, a little horizontal softness, slight screen curvature and a vignette.
 Off draws sharp pixels.
 
+Library view: Back › View (in the library) switches between Grid (the default), Large tiles,
+Carousel (one big cover in the middle; d-pad left/right, up/down jumps 5; tap the middle cover to
+play, a side one to move to it, or swipe) and List (a text list; left/right jumps 10). Remembered.
+
 Picture shape: Back › Picture cycles through Fill (full height, square pixels, 352:224, the
 default), 4:3 (a classic TV shape, 1440x1080 on the Thor) and Integer (the largest whole-number
 scale, 4x = 1408x896, so every pixel is the same size). Remembered.

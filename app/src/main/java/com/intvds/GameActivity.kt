@@ -309,7 +309,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             runOnUiThread {
                 if (running || isFinishing) return@runOnUiThread
                 scrapedInfo = info
-                val view = LibraryView(this, games, art, ::launch, { showSetup() }) { e, uri ->
+                val view = LibraryView(this, games, art, ::launch, { showSetup() }, libraryMode) { e, uri ->
                     selectedEntry = e
                     selectedName = Folders.displayName(e)
                     selectedArt = uri
@@ -322,9 +322,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                 if (games.isNotEmpty()) {
                     val pos = libraryPos.coerceIn(0, games.size - 1)
                     // The grid only reports selections made with keys, so seed the first one here.
-                    view.grid.setSelection(pos)
-                    view.select(pos)
-                    view.grid.requestFocus()
+                    view.jumpTo(pos)
+                    view.focusContent()
                 }
                 showKeypad()
                 bottomScreen?.refresh()
@@ -457,6 +456,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             gameSurface?.mode = m
         }
 
+    /** How the library shows the games (see [LibraryView.Mode]). Remembered between runs. */
+    private var libraryMode: LibraryView.Mode
+        get() = getSharedPreferences("settings", MODE_PRIVATE).getString("library_view", null)
+            ?.let { n -> LibraryView.Mode.entries.firstOrNull { it.name == n } } ?: LibraryView.Mode.GRID
+        set(m) { getSharedPreferences("settings", MODE_PRIVATE).edit().putString("library_view", m.name).apply() }
+
     /** CRT look for the game picture (scanlines, mask, curvature). Remembered between runs. */
     private var crt: Boolean
         get() = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("crt", false)
@@ -480,6 +485,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             items += SettingsDrawer.Item("Back to ${if (library != null) "library" else "setup"}") { drawer.close() }
             if (library != null && selectedHasManual) items += SettingsDrawer.Item("Manual: ${selectedName?.substringBefore(" (")}") { openManual() }
             if (library != null) items += SettingsDrawer.Item(if (scraping) "Scraping…" else "Scrape art & info") { scrape() }
+            if (library != null) items += SettingsDrawer.Item("View: ${libraryMode.label}") {
+                val all = LibraryView.Mode.entries
+                libraryMode = all[(libraryMode.ordinal + 1) % all.size]
+                library?.let { libraryPos = it.current }
+                drawer.close()
+                showLibrary()
+            }
         }
         items += SettingsDrawer.Item("CRT filter: ${if (crt) "On" else "Off"}") {
             crt = !crt

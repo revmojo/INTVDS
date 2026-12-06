@@ -23,9 +23,10 @@ import android.widget.TextView
 import java.util.concurrent.Executors
 
 /**
- * The main screen: every game in the ROM folder as a box-art tile. Art comes from the optional
- * box art folder (matched by file name); games without art get a plain title tile.
- * Works with touch and with the gamepad (d-pad moves, A starts, the grid keeps focus).
+ * The main screen: every game in the ROM folder, shown as a grid of box-art tiles, a grid of
+ * larger tiles, a carousel, or a text list ([Mode]). Art comes from the optional box art folder
+ * (matched by file name); games without art get a plain title tile.
+ * Works with touch and with the gamepad (d-pad moves, A starts).
  */
 class LibraryView(
     context: Context,
@@ -33,8 +34,11 @@ class LibraryView(
     private val art: Map<String, Uri>,
     private val onPlay: (Folders.Entry) -> Unit,
     private val onFolders: () -> Unit,
+    private val mode: Mode = Mode.GRID,
     private val onSelect: (Folders.Entry, Uri?) -> Unit = { _, _ -> },
 ) : LinearLayout(context) {
+
+    enum class Mode(val label: String) { GRID("Grid"), LARGE("Large tiles"), CAROUSEL("Carousel"), LIST("List") }
 
     fun artFor(e: Folders.Entry): Uri? = art[key(e)]
 
@@ -42,13 +46,15 @@ class LibraryView(
     var current = 0
         private set
 
-    val grid = GridView(context)
+    private val grid = GridView(context)
+    private var carousel: Carousel? = null
     private val status = TextView(context)
     private var idleStatus: CharSequence = ""
 
     /** Replaces the game count in the header (e.g. scraping progress); null puts it back. */
     fun setStatus(text: String?) { status.text = text?.let { "   $it" } ?: idleStatus }
-    private val tileW = 230                       // px; the Thor's top screen fits 7 across
+    // px; the Thor's top screen fits 7 tiles across in the grid, 5 large ones
+    private val tileW = if (mode == Mode.LARGE) 340 else 230
     private val artH = (tileW * 680f / 498f).toInt() // ES-DE covers are 498x680
 
     init {
@@ -77,19 +83,17 @@ class LibraryView(
         addView(header)
 
         if (games.isEmpty()) {
-            addView(TextView(context).apply {
-                text = "No games in your game folder yet.\nAdd .int, .bin, .rom or .zip files, or tap here (or Back › Folders) to pick another folder."
-                setOnClickListener { onFolders() }
-                textSize = 22f
-                setTextColor(MUTED)
-                gravity = Gravity.CENTER
-            }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+            addEmptyNotice()
+        } else if (mode == Mode.CAROUSEL) {
+            val c = Carousel(context)
+            carousel = c
+            addView(c, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
             grid.apply {
-                numColumns = GridView.AUTO_FIT
+                numColumns = if (mode == Mode.LIST) 1 else GridView.AUTO_FIT
                 columnWidth = tileW
-                stretchMode = GridView.STRETCH_SPACING_UNIFORM
-                verticalSpacing = 28
+                stretchMode = if (mode == Mode.LIST) GridView.STRETCH_COLUMN_WIDTH else GridView.STRETCH_SPACING_UNIFORM
+                verticalSpacing = if (mode == Mode.LIST) 6 else 28
                 horizontalSpacing = 20
                 selector = StateListDrawable()   // tiles draw their own focus ring
                 isDrawSelectorOnTop = false
@@ -109,21 +113,47 @@ class LibraryView(
         }
     }
 
+    private fun addEmptyNotice() {
+        run {
+            addView(TextView(context).apply {
+                text = "No games in your game folder yet.\nAdd .int, .bin, .rom or .zip files, or tap here (or Back › Folders) to pick another folder."
+                setOnClickListener { onFolders() }
+                textSize = 22f
+                setTextColor(MUTED)
+                gravity = Gravity.CENTER
+            }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+    }
+
     /** Moves the highlight with the d-pad, from either screen. */
     fun moveBy(keyCode: Int): Boolean {
         if (games.isEmpty()) return false
         val pos = current
+        // Carousel: left/right step, up/down jump 5. List: up/down step, left/right jump a page.
+        val (side, vertical) = when (mode) {
+            Mode.CAROUSEL -> 1 to 5
+            Mode.LIST -> 10 to 1
+            else -> 1 to cols
+        }
         val next = when (keyCode) {
-            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> pos - 1
-            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> pos + 1
-            android.view.KeyEvent.KEYCODE_DPAD_UP -> pos - cols
-            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> pos + cols
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> pos - side
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> pos + side
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> pos - vertical
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> pos + vertical
             else -> return false
         }.coerceIn(0, games.size - 1)
-        grid.setSelection(next)
-        select(next)
+        jumpTo(next)
         return true
     }
+
+    /** Shows and highlights a game (scrolling to it). */
+    fun jumpTo(pos: Int) {
+        if (pos !in games.indices) return
+        if (carousel == null) grid.setSelection(pos)
+        select(pos)
+    }
+
+    fun focusContent() { (carousel ?: grid).requestFocus() }
 
     /** Highlights a game (seeding the first one too) and tells the bottom screen. */
     fun select(pos: Int) {
@@ -140,11 +170,15 @@ class LibraryView(
     }
 
     private fun refreshFocus() {
+        carousel?.moveTo(current)
         for (i in 0 until grid.childCount) {
-            val tile = grid.getChildAt(i) as? Tile ?: continue
-            tile.setHighlighted(grid.firstVisiblePosition + i == current, animate = true)
+            val item = grid.getChildAt(i) as? Item ?: continue
+            item.setHighlighted(grid.firstVisiblePosition + i == current, animate = true)
         }
     }
+
+    /** A grid tile or list row. */
+    private interface Item { fun setHighlighted(on: Boolean, animate: Boolean = false) }
 
     private fun key(e: Folders.Entry) = Folders.artKey(e.name.substringBeforeLast('.'))
 
@@ -153,8 +187,14 @@ class LibraryView(
         override fun getItem(p: Int) = games[p]
         override fun getItemId(p: Int) = p.toLong()
         override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
-            val tile = convert as? Tile ?: Tile(context)
             val game = games[p]
+            if (mode == Mode.LIST) {
+                val row = convert as? Row ?: Row(context)
+                row.bind(Folders.displayName(game))
+                row.setHighlighted(p == current)
+                return row
+            }
+            val tile = convert as? Tile ?: Tile(context)
             tile.bind(Folders.displayName(game), art[key(game)])
             tile.setHighlighted(p == current)
             return tile
@@ -162,7 +202,7 @@ class LibraryView(
     }
 
     /** One game: cover (or a title card) with the name underneath. */
-    private inner class Tile(context: Context) : LinearLayout(context) {
+    private inner class Tile(context: Context) : LinearLayout(context), Item {
         private val frame = FrameLayout(context)
         private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         private val placeholder = TextView(context).apply {
@@ -174,7 +214,7 @@ class LibraryView(
             breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
         }
         private val title = TextView(context).apply {
-            textSize = 14f
+            textSize = if (mode == Mode.LARGE) 17f else 14f
             setTextColor(MUTED)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -199,7 +239,7 @@ class LibraryView(
         private var lit = false
 
         /** Gold ring, and the cover zooms in a little (animated when moving with the d-pad). */
-        fun setHighlighted(on: Boolean, animate: Boolean = false) {
+        override fun setHighlighted(on: Boolean, animate: Boolean) {
             ring.setStroke(if (on) 8 else 0, GOLD)
             title.setTextColor(if (on) CREAM else MUTED)
             if (on == lit && (animate || frame.scaleX == (if (on) ZOOM else 1f))) return
@@ -219,12 +259,13 @@ class LibraryView(
             image.setImageBitmap(null)
             placeholder.visibility = VISIBLE
             if (uri == null) return
-            val cached = cache.get(uri.toString())
+            val cacheKey = "$uri@$tileW"
+            val cached = cache.get(cacheKey)
             if (cached != null) { show(cached); return }
             loader.execute {
                 val bmp = decodeCover(context, uri, tileW, artH)
                 main.post {
-                    if (bmp != null) cache.put(uri.toString(), bmp)
+                    if (bmp != null) cache.put(cacheKey, bmp)
                     if (boundUri == uri && bmp != null) show(bmp)
                 }
             }
@@ -233,6 +274,143 @@ class LibraryView(
         private fun show(b: Bitmap) {
             image.setImageBitmap(b)
             placeholder.visibility = INVISIBLE
+        }
+    }
+
+    /** One game in the text list: its name, with a gold ring when highlighted. */
+    private inner class Row(context: Context) : TextView(context), Item {
+        private val bg = GradientDrawable().apply { cornerRadius = 12f }
+        init {
+            textSize = 22f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(28, 0, 28, 0)
+            minHeight = 76
+            background = bg
+        }
+        fun bind(name: String) { text = name }
+        override fun setHighlighted(on: Boolean, animate: Boolean) {
+            bg.setColor(if (on) TILE else Color.TRANSPARENT)
+            bg.setStroke(if (on) 5 else 0, GOLD)
+            setTextColor(if (on) CREAM else MUTED)
+        }
+    }
+
+    /**
+     * Covers in a row with the highlighted one large in the middle and its neighbours smaller
+     * and dimmer either side; it glides when the highlight moves. Tap the middle cover to play,
+     * a side one to move to it, or swipe sideways.
+     */
+    private inner class Carousel(context: Context) : View(context) {
+        private var shown = current.toFloat()   // animated towards current
+        private var anim: android.animation.ValueAnimator? = null
+        private val covers = HashMap<Int, Bitmap?>()
+        private val coverH get() = (height * 0.74f).coerceAtLeast(1f)
+        private val coverW get() = coverH * 498f / 680f
+        private val step get() = coverW * 0.78f
+        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        private val box = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = TILE }
+        private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = GOLD; style = android.graphics.Paint.Style.STROKE; strokeWidth = 8f
+        }
+        private val shade = android.graphics.Paint()
+        private val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = CREAM; textAlign = android.graphics.Paint.Align.CENTER; textSize = 40f
+        }
+        private val namePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = CREAM; textAlign = android.graphics.Paint.Align.CENTER; textSize = 26f
+        }
+        private val rect = android.graphics.RectF()
+
+        init { isFocusable = true; defaultFocusHighlightEnabled = false }
+
+        fun moveTo(pos: Int) {
+            anim?.cancel()
+            if (width == 0) { shown = pos.toFloat(); return }   // first showing: no glide
+            anim = android.animation.ValueAnimator.ofFloat(shown, pos.toFloat()).apply {
+                duration = 180
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { shown = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+        private fun cover(i: Int): Bitmap? {
+            if (covers.containsKey(i)) return covers[i]
+            val uri = art[key(games[i])]
+            covers[i] = null
+            if (uri == null) return null
+            val k = "$uri@carousel"
+            cache.get(k)?.let { covers[i] = it; return it }
+            val w = coverW.toInt(); val h = coverH.toInt()
+            loader.execute {
+                val bmp = decodeCover(context, uri, w, h)
+                main.post { if (bmp != null) { cache.put(k, bmp); covers[i] = bmp; invalidate() } }
+            }
+            return null
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { covers.clear() }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            if (games.isEmpty()) return
+            val cx = width / 2f
+            val cy = height * 0.44f
+            val centre = Math.round(shown)
+            // Far covers first so nearer ones overlap them.
+            val order = (centre - 5..centre + 5).filter { it in games.indices }
+                .sortedByDescending { kotlin.math.abs(it - shown) }
+            for (i in order) {
+                val d = i - shown
+                val ad = kotlin.math.abs(d)
+                val scale = (1f - 0.2f * ad).coerceAtLeast(0.4f)
+                val w = coverW * scale; val h = coverH * scale
+                val x = cx + d * step * (1f - 0.08f * ad).coerceAtLeast(0.6f)
+                rect.set(x - w / 2, cy - h / 2, x + w / 2, cy + h / 2)
+                val bmp = cover(i)
+                if (bmp != null) canvas.drawBitmap(bmp, null, rect, paint)
+                else {
+                    canvas.drawRoundRect(rect, 14f, 14f, box)
+                    namePaint.textSize = 26f * scale
+                    drawWrapped(canvas, Folders.displayName(games[i]).substringBefore(" ("), rect, namePaint)
+                }
+                shade.color = Color.argb((ad.coerceAtMost(3f) * 60).toInt(), 0x1B, 0x13, 0x0D)
+                canvas.drawRect(rect, shade)
+                if (i == current && ad < 0.5f) canvas.drawRoundRect(rect, 10f, 10f, ring)
+            }
+            val name = Folders.displayName(games[current]).substringBefore(" (")
+            canvas.drawText(
+                android.text.TextUtils.ellipsize(name, titlePaint, width * 0.8f, android.text.TextUtils.TruncateAt.END).toString(),
+                cx, cy + coverH / 2 + 80f, titlePaint
+            )
+        }
+
+        private fun drawWrapped(canvas: android.graphics.Canvas, text: String, r: android.graphics.RectF, p: android.text.TextPaint) {
+            val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, p, (r.width() * 0.8f).toInt().coerceAtLeast(1))
+                .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL).build()
+            canvas.save()
+            canvas.translate(r.centerX(), r.centerY() - layout.height / 2f)
+            layout.draw(canvas)
+            canvas.restore()
+        }
+
+        private var downX = 0f
+
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+            when (e.action) {
+                android.view.MotionEvent.ACTION_DOWN -> downX = e.x
+                android.view.MotionEvent.ACTION_UP -> {
+                    val dx = e.x - downX
+                    if (kotlin.math.abs(dx) > 40) {
+                        jumpTo((current - Math.round(dx / step)).coerceIn(0, games.size - 1))
+                    } else {
+                        val target = (current + Math.round((e.x - width / 2f) / step)).coerceIn(0, games.size - 1)
+                        if (target == current) onPlay(games[current]) else jumpTo(target)
+                    }
+                }
+            }
+            return true
         }
     }
 
