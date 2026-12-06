@@ -31,7 +31,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
     }
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(PANEL)
+        background = android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()).apply { isFilterBitmap = true }
         setPadding(36, 48, 36, 36)
         isClickable = true   // touches on the panel don't fall through to the scrim
         elevation = 24f
