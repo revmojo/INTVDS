@@ -189,7 +189,15 @@ class KeypadView(context: Context) : View(context) {
         val card = overlayBitmap
         canvas.drawColor(if (card != null) WOOD else bg)
         if (card != null) {
-            wood?.let { canvas.drawBitmap(it, 0f, 0f, null) }   // the same walnut as the menu
+            // The same walnut as the menu; the left half is the right half mirrored, so the
+            // grain is symmetrical either side of the card.
+            wood?.let {
+                val mid = width / 2f
+                canvas.save(); canvas.clipRect(mid, 0f, width.toFloat(), height.toFloat())
+                canvas.drawBitmap(it, 0f, 0f, null); canvas.restore()
+                canvas.save(); canvas.clipRect(0f, 0f, mid, height.toFloat())
+                canvas.scale(-1f, 1f, mid, 0f); canvas.drawBitmap(it, 0f, 0f, null); canvas.restore()
+            }
             // A soft shadow round the card so it seems to sit on the background.
             cardShadow.color = WOOD
             canvas.drawRect(cardRect, cardShadow)
