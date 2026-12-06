@@ -314,7 +314,7 @@ class LibraryView(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(d(4), d(10), d(4), 0)
         }
-        private val ring = GradientDrawable().apply { cornerRadius = d(26).toFloat(); setColor(Color.TRANSPARENT) }
+        private val ring = ShineRing(d(26).toFloat(), 8f)
         private var boundUri: Uri? = null
 
         init {
@@ -333,7 +333,7 @@ class LibraryView(
 
         /** Gold ring, and the cover zooms in a little (animated when moving with the d-pad). */
         override fun setHighlighted(on: Boolean, animate: Boolean) {
-            ring.setStroke(if (on) 8 else 0, GOLD)
+            ring.on = on
             title.setTextColor(if (on) CREAM else MUTED)
             if (on == lit && (animate || frame.scaleX == (if (on) ZOOM else 1f))) return
             lit = on
@@ -478,7 +478,7 @@ class LibraryView(
                 }
                 shade.color = Color.argb((ad.coerceAtMost(3f) * 60).toInt(), 0, 0, 0)
                 canvas.drawRoundRect(rect, r, r, shade)
-                if (i == current && ad < 0.5f) canvas.drawRoundRect(rect, r, r, ring)
+                if (i == current && ad < 0.5f) { ring.shader = Shine.shader(rect); canvas.drawRoundRect(rect, r, r, ring) }
             }
             val name = Folders.displayName(games[current]).substringBefore(" (")
             canvas.drawText(
