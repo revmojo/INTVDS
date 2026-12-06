@@ -17,13 +17,17 @@ import android.widget.TextView
  */
 class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayout(context) {
 
+    /** Thor-sized pixels scaled to this (keypad) screen (see [Ui]). */
+    private val ku = Ui.sKeypad(context)
+    private fun k(px: Int) = Math.round(px * ku)
+
     private val row = LinearLayout(context)
     private var zoomedUri: Uri? = null
     private val zoomImage = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
     private val zoom = FrameLayout(context).apply {
         setBackgroundColor(Color.argb(235, 0x0B, 0x08, 0x05))
         visibility = GONE
-        setPadding(24, 24, 24, 24)
+        setPadding(k(24), k(24), k(24), k(24))
         addView(zoomImage, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         setOnClickListener { closeZoom() }
     }
@@ -40,23 +44,23 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
     private val sub = TextView(context).apply {
         textSize = 20f
         setTextColor(Color.rgb(0xB5, 0xA4, 0x8E))
-        setPadding(0, 8, 0, 0)
+        setPadding(0, k(8), 0, 0)
     }
     private val details = TextView(context).apply {
         textSize = 19f
         setTextColor(Color.rgb(0xF1, 0xE7, 0xD6))
-        setPadding(0, 18, 0, 0)
+        setPadding(0, k(18), 0, 0)
     }
     private val about = TextView(context).apply {
         textSize = 17f
         setTextColor(Color.rgb(0xB5, 0xA4, 0x8E))
-        setPadding(0, 14, 0, 0)
+        setPadding(0, k(14), 0, 0)
         maxLines = 4
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
     private val shots = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        setPadding(0, 28, 0, 0)
+        setPadding(0, k(28), 0, 0)
     }
     private val shotViews = List(2) {
         ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true }
@@ -68,14 +72,14 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
         setBackgroundColor(Color.BLACK)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(70, 70, 70, 70)
+        row.setPadding(k(70), k(70), k(70), k(70))
         row.addView(cover, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 0.42f))
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(60, 0, 0, 0)
+            setPadding(k(60), 0, 0, 0)
             addView(title); addView(sub); addView(details); addView(about); addView(shots)
             shotViews.forEachIndexed { i, v ->
-                shots.addView(v, LinearLayout.LayoutParams(0, 190, 1f).apply { if (i == 0) marginEnd = 16 })
+                shots.addView(v, LinearLayout.LayoutParams(0, k(190), 1f).apply { if (i == 0) marginEnd = k(16) })
             }
         }
         row.addView(col, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.58f))

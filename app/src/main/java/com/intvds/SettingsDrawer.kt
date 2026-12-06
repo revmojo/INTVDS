@@ -21,6 +21,13 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
 
     class Item(val label: String, val action: () -> Unit)
 
+    /** Thor-sized pixels scaled to this screen (see [Ui]). */
+    private val u = Ui.s(context)
+    private fun d(px: Int) = Math.round(px * u)
+    private val PANEL_W = d(560)
+    private val ROW_H = d(80)
+    private val CORNER = d(36)
+
     var isOpen = false
         private set
     var onClosed: () -> Unit = {}
@@ -32,7 +39,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()).apply { isFilterBitmap = true }
-        setPadding(36, 48, 36, 36)
+        setPadding(d(36), d(48), d(36), d(36))
         isClickable = true   // touches on the panel don't fall through to the scrim
         elevation = 24f
         // Rounded top-right and bottom-right corners (the outline runs past the left edge so
@@ -71,7 +78,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
             setTextColor(MUTED)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, 6, 0, 0)
+            setPadding(0, d(6), 0, 0)
         })
         panel.addView(View(context), LinearLayout.LayoutParams(1, 36))
         items.forEachIndexed { i, item ->
@@ -82,11 +89,11 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(28, 0, 28, 0)
+                setPadding(d(28), 0, d(28), 0)
                 setOnClickListener { pick(i) }
             }
             rows += row
-            panel.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ROW_H).apply { bottomMargin = 6 })
+            panel.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ROW_H).apply { bottomMargin = d(6) })
         }
         highlight()
 
@@ -156,9 +163,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
     }
 
     companion object {
-        private const val PANEL_W = 560   // px on the 1920x1080 top screen
-        private const val ROW_H = 80
-        private const val CORNER = 36
+
         private const val ANIM_MS = 180L
         private val PANEL = Color.rgb(0x26, 0x1A, 0x11)
         private val SELECTED = Color.rgb(0x3A, 0x26, 0x16)

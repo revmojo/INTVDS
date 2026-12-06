@@ -61,8 +61,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView // make sure the decor exists before touching the insets controller
 
-        val bottom = Displays.findKeypadDisplay(this, display!!.displayId)
-        if (bottom == null) {
+        val here = display!!
+        val roles = Displays.roles(this)
+        if (roles == null) {
             showNotice(
                 "Dual-screen device required",
                 "INTVDS puts the Intellivision keypad on a second built-in screen, and this device " +
@@ -70,7 +71,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             )
             return
         }
-        keypadDisplayId = bottom.displayId
+        // Opened on the keypad screen (or a smaller one): reopen on the game screen. Once only, so a device that won't move us can't loop.
+        if (roles.game.displayId != here.displayId && !intent.getBooleanExtra(EXTRA_MOVED, false)) {
+            Log.i(TAG, "moving to display ${roles.game.displayId} (${roles.game.name})")
+            val again = Intent(intent).putExtra(EXTRA_MOVED, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            finish()
+            startActivity(again, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(roles.game.displayId).toBundle())
+            return
+        }
+        keypadDisplayId = roles.keypad.displayId
+        Log.i(TAG, "game on ${here.name} (${Displays.type(here)}), keypad on display $keypadDisplayId")
 
         val fromIntent = intent.getStringExtra(EXTRA_ROM)   // adb testing: an absolute path
         if (fromIntent != null) {
@@ -154,6 +165,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
+    /** Thor-sized pixels scaled to the game screen (see [Ui]). */
+    private fun d(px: Int) = Ui.px(this, px)
+
     private fun showWizard(step: Int) {
         library = null
         wizardStep = step.coerceIn(0, steps.size - 1)
@@ -169,15 +183,15 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(72, 56, 72, 56)
-            minimumHeight = 700   // the same size on every step, so it doesn't jump about
+            setPadding(d(72), d(56), d(72), d(56))
+            minimumHeight = d(700)   // the same size on every step, so it doesn't jump about
             background = object : android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()) {
                 override fun getIntrinsicWidth() = -1
                 override fun getIntrinsicHeight() = -1
             }.apply { isFilterBitmap = true }
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, 32f)
+                    outline.setRoundRect(0, 0, view.width, view.height, d(32).toFloat())
             }
             clipToOutline = true
             elevation = 24f
@@ -191,12 +205,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
                     setColor(if (d == i) GOLD else if (d < i) Color.rgb(0x8A, 0x72, 0x45) else Color.rgb(0x4A, 0x36, 0x24))
                 }
-            }, LinearLayout.LayoutParams(18, 18).apply { marginEnd = 14 })
+            }, LinearLayout.LayoutParams(d(18), d(18)).apply { marginEnd = d(14) })
             addView(label(if (i in 1 until steps.size - 1) "Step $i of ${steps.size - 2}" + if (st.optional) "  ·  optional" else "" else "", 16f, dim = true, center = false)
-                .apply { setPadding(16, 0, 0, 0) })
+                .apply { setPadding(d(16), 0, 0, 0) })
         })
         card.addView(label(st.title, 26f, center = false).apply {
-            typeface = HeaderFont.get(this@GameActivity); setPadding(0, 36, 0, 20)
+            typeface = HeaderFont.get(this@GameActivity); setPadding(0, d(36), 0, d(20))
         })
         val body = if (last) {
             val (romsText, _) = stepStatus(2)
@@ -211,13 +225,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             card.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 36, 0, 0)
+                setPadding(0, d(36), 0, 0)
                 val choose = wizButton(if (i == 6) "Set up account…" else if (st.kind?.let { folders.get(it) } != null) "Change folder…" else "Choose folder…", primary = !ok) {
                     if (i == 6) screenScraperDialog() else pick(st.kind!!, st.req)
                 }
                 addView(choose)
                 addView(label(status, 18f, dim = !ok, center = false).apply {
-                    if (ok) setTextColor(GOLD); setPadding(32, 0, 0, 0)
+                    if (ok) setTextColor(GOLD); setPadding(d(32), 0, 0, 0)
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 if (!ok) firstFocus = choose
             })
@@ -228,12 +242,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 48, 0, 0)
+            setPadding(0, d(48), 0, 0)
         }
         if (i > 0) nav.addView(wizButton("Back", primary = false) { showWizard(i - 1) })
         nav.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         if (st.optional && !ok) nav.addView(wizButton("Skip", primary = false) { showWizard(i + 1) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = 24 })
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = d(24) })
         val next = wizButton(when { last -> "Open the library"; i == 0 -> "Get started"; else -> "Next" }, primary = true) {
             if (last) { wizardStep = -1; showLibrary() } else showWizard(i + 1)
         }.apply { isEnabled = canGo; alpha = if (canGo) 1f else 0.4f }
@@ -242,7 +256,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(BG)
-            addView(card, FrameLayout.LayoutParams(1240, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(card, FrameLayout.LayoutParams(minOf(d(1240), (resources.displayMetrics.widthPixels * 0.92f).toInt()), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         hideSystemBars()
         setContentView(root)
@@ -259,10 +273,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         isClickable = true
         defaultFocusHighlightEnabled = false
         gravity = Gravity.CENTER
-        setPadding(44, 22, 44, 22)
+        setPadding(d(44), d(22), d(44), d(22))
         setTextColor(if (primary) Color.rgb(0x2A, 0x1B, 0x10) else Color.rgb(0xF1, 0xE7, 0xD6))
         fun bg(focused: Boolean) = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = 16f
+            cornerRadius = d(16).toFloat()
             setColor(if (primary) GOLD else Color.argb(120, 0, 0, 0))
             setStroke(if (focused) 6 else 2, if (focused) Color.rgb(0xF1, 0xE7, 0xD6) else GOLD)
         }
@@ -912,6 +926,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         /** Absolute ROM path, for testing: adb shell am start -n com.intvds/.GameActivity --es rom /path */
         const val EXTRA_ROM = "rom"
         const val EXTRA_SETUP = "com.intvds.SETUP"
+        private const val EXTRA_MOVED = "com.intvds.MOVED"
         private const val REQ_BIOS = 1
         private const val REQ_ROMS = 2
         private const val REQ_ART = 3

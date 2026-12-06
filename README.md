@@ -6,10 +6,21 @@ second Activity: the Thor plays any app with an activity on the bottom screen at
 often low, bottom-screen volume.) Dual-screen only: with no second built-in
 screen the app shows a "dual-screen device required" notice.
 
+Other dual-screen handhelds: the keypad goes on the built-in screen Android marks for
+presentations (the Thor's "Screen-2", a handheld's second panel generally) and the game on the
+largest other built-in screen; opened on the keypad screen, the app moves itself to the game
+screen. Docked TVs, HDMI, wireless and screen-recording displays are never used. Layout sizes are
+written for the Thor (1920x1080 top, 1240x1080 bottom) and scale to the screens' real resolution.
+To try other sizes without the hardware, debug builds accept simulated displays, for example in
+the Android emulator:
+
+    adb shell settings put global overlay_display_devices 1024x768/240
+    adb shell wm size 1080x1920 && adb shell wm density 320
+
 - `app/src/main/cpp/intvds_jni.c`: JNI frontend. Emulation thread paced by AAudio blocking writes,
   nearest-neighbour integer scaling into an ANativeWindow, controller state as atomics.
 - `app/src/main/java/com/intvds/`: `GameActivity` (top), `BottomScreen` + `KeypadView` / `GameInfoView` (bottom),
-  `Controller` (shared input fed by both screens), `Displays` (finds Screen-2, never an external TV).
+  `Controller` (shared input fed by both screens), `Displays` (picks the game and keypad screens, never an external TV; `Ui` scales layouts).
 - `third_party/FreeIntv`: FreeIntv at the commit in `core/FREEINTV_COMMIT` with
   `core/patches/freeintv_intvds_keypad.patch` and `core/patches/freeintv_cart_reload.patch` applied (GPLv2 or later).
 - `core/`: Milestone 1 standalone core build and headless test runner.

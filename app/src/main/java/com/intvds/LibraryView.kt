@@ -55,18 +55,21 @@ class LibraryView(
     /** Replaces the game count in the header (e.g. scraping progress); null puts it back. */
     fun setStatus(text: String?) { status.text = text?.let { "   $it" } ?: idleStatus }
     // px; on the Thor's top screen the grid fits 6 tiles across, large tiles 4
-    private val tileW = if (mode == Mode.LARGE) 400 else 270
+    /** Thor-sized pixels scaled to this screen (see [Ui]). */
+    private val u = Ui.s(context)
+    private fun d(px: Int) = Math.round(px * u)
+    private val tileW = d(if (mode == Mode.LARGE) 400 else 270)
     private val artH = (tileW * 680f / 498f).toInt() // ES-DE covers are 498x680
 
     init {
         orientation = VERTICAL
         setBackgroundColor(BG)
-        setPadding(48, 52, 48, 0)
+        setPadding(d(48), d(52), d(48), 0)
 
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12, 0, 12, 32)
+            setPadding(d(12), 0, d(12), d(32))
         }
         header.addView(TextView(context).apply {
             text = "Library"
@@ -81,7 +84,7 @@ class LibraryView(
             setTextColor(MUTED)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         idleStatus = status.text
-        if (games.isNotEmpty()) header.addView(viewButton(), LayoutParams(84, 84))
+        if (games.isNotEmpty()) header.addView(viewButton(), LayoutParams(d(84), d(84)))
         addView(header)
 
         if (games.isEmpty()) {
@@ -95,13 +98,13 @@ class LibraryView(
                 numColumns = if (mode == Mode.LIST) 1 else GridView.AUTO_FIT
                 columnWidth = tileW
                 stretchMode = if (mode == Mode.LIST) GridView.STRETCH_COLUMN_WIDTH else GridView.STRETCH_SPACING_UNIFORM
-                verticalSpacing = if (mode == Mode.LIST) 6 else 28
-                horizontalSpacing = 20
+                verticalSpacing = if (mode == Mode.LIST) d(6) else d(28)
+                horizontalSpacing = d(20)
                 selector = StateListDrawable()   // tiles draw their own focus ring
                 isDrawSelectorOnTop = false
                 clipToPadding = false
                 clipChildren = false   // the highlighted tile's zoom spills over its neighbours
-                setPadding(0, 36, 0, 40)   // room above for the highlighted tile's zoom and ring
+                setPadding(0, d(36), 0, d(40))   // room above for the highlighted tile's zoom and ring
                 adapter = Adapter()
                 setOnItemClickListener { _, _, pos, _ -> select(pos); onPlay(games[pos]) }
                 setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
@@ -121,15 +124,15 @@ class LibraryView(
         val bg = GradientDrawable().apply { cornerRadius = 14f; setColor(TILE) }
         background = android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(Color.argb(80, 0xD9, 0xB4, 0x5A)), bg, null)
-        setPadding(18, 18, 18, 18)
+        setPadding(d(18), d(18), d(18), d(18))
         setOnClickListener { showViewMenu(this) }
     }
 
     private fun showViewMenu(anchor: View) {
         val list = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(20, 20, 20, 20)
-            minimumWidth = 420
+            setPadding(d(20), d(20), d(20), d(20))
+            minimumWidth = d(420)
             // Rounded corners; the shadow follows them.
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             clipToOutline = true
@@ -152,18 +155,18 @@ class LibraryView(
             list.addView(LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(24, 22, 48, 22)
+                setPadding(d(24), d(22), d(48), d(22))
                 background = GradientDrawable().apply {
                     cornerRadius = 12f
                     setColor(if (on) TILE else Color.TRANSPARENT)
                     setStroke(if (on) 4 else 0, GOLD)
                 }
-                addView(ModeIcon(context, m), LayoutParams(60, 60))
+                addView(ModeIcon(context, m), LayoutParams(d(60), d(60)))
                 addView(TextView(context).apply {
                     text = m.label
                     textSize = 24f
                     setTextColor(if (on) CREAM else MUTED)
-                    setPadding(30, 0, 0, 0)
+                    setPadding(d(30), 0, 0, 0)
                 })
                 setOnClickListener { popup.dismiss(); if (!on) onMode(m) }
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = 4 })
@@ -300,7 +303,7 @@ class LibraryView(
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(CREAM)
-            setPadding(16, 16, 16, 16)
+            setPadding(d(16), d(16), d(16), d(16))
             breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
         }
         private val title = TextView(context).apply {
@@ -309,7 +312,7 @@ class LibraryView(
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(4, 10, 4, 0)
+            setPadding(d(4), d(10), d(4), 0)
         }
         private val ring = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.TRANSPARENT) }
         private var boundUri: Uri? = null
@@ -319,7 +322,7 @@ class LibraryView(
             clipChildren = false
             frame.background = GradientDrawable().apply { cornerRadius = 14f; setColor(TILE) }
             frame.foreground = ring
-            frame.setPadding(6, 6, 6, 6)
+            frame.setPadding(d(6), d(6), d(6), d(6))
             frame.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
             frame.addView(image, FrameLayout.LayoutParams(-1, -1))
             addView(frame, LayoutParams(-1, artH))
@@ -375,8 +378,8 @@ class LibraryView(
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(28, 0, 28, 0)
-            minHeight = 76
+            setPadding(d(28), 0, d(28), 0)
+            minHeight = d(76)
             background = bg
         }
         fun bind(name: String) { text = name }
