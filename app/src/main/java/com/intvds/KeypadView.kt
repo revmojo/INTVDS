@@ -69,6 +69,9 @@ class KeypadView(context: Context) : View(context) {
     private val small = Paint(text).apply { typeface = Typeface.DEFAULT }
     private val pressGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(110, 0xFF, 0xD8, 0x6A) }
     private val pressRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = gold }
+    private val cardShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        setShadowLayer(36f, 0f, 8f, Color.argb(120, 0, 0, 0))
+    }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val tiny = Paint(small).apply { alpha = 170 }
 
@@ -206,6 +209,9 @@ class KeypadView(context: Context) : View(context) {
         val card = overlayBitmap
         canvas.drawColor(if (card != null) overlayBg else bg)
         if (card != null) {
+            // A soft shadow round the card so it seems to sit on the background.
+            cardShadow.color = overlayBg
+            canvas.drawRect(cardRect, cardShadow)
             canvas.drawBitmap(card, cardSrc, cardRect, bitmapPaint)
             if (activeKey >= 0) {
                 val r = keyRects[activeKey]
