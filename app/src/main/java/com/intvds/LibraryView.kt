@@ -54,7 +54,7 @@ class LibraryView(
     init {
         orientation = VERTICAL
         setBackgroundColor(BG)
-        setPadding(48, 28, 48, 0)
+        setPadding(48, 52, 48, 0)
 
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -67,10 +67,9 @@ class LibraryView(
             typeface = HeaderFont.get(context)
             setTextColor(CREAM)
         })
-        val withArt = games.count { art.containsKey(key(it)) }
         header.addView(status.apply {
             text = "   ${games.size} game${if (games.size == 1) "" else "s"}" +
-                if (art.isEmpty()) "  ·  no box art yet (Back › Scrape art & info)" else "  ·  $withArt with box art"
+                if (art.isEmpty()) "  ·  no box art yet (Back › Scrape art & info)" else ""
             textSize = 18f
             setTextColor(MUTED)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
