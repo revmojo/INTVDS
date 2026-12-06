@@ -59,7 +59,8 @@ storage; covers in the box art folder take priority over scraped ones. It also g
 screen with the info) and finds its manual in the Internet Archive's Intellivision manuals
 collection. Manuals: Y in the library, or Manual in the menu (also during a game, which pauses).
 The PDF downloads the first time and is kept; the viewer shows a page or two-page spread at a
-time (d-pad or L1/R1 or tap to turn, B to close).
+time (d-pad or L1/R1 or tap to turn, B to close). Pinch or double-tap to zoom in, drag to move
+around, double-tap again to zoom out; zoomed pages are re-rendered sharper.
 
 CRT filter: Back › CRT filter turns it on or off (remembered). The game picture is drawn with
 OpenGL ES; with the filter on, a shader adds scanlines (wider on bright lines), an
