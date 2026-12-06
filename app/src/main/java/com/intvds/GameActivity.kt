@@ -504,10 +504,15 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             setTextColor(Color.rgb(0xB5, 0xA4, 0x8E)); setBackgroundColor(BG)
         })
         Thread {
-            val games = folders.roms()
+            val all = folders.roms()
             // Art from the box art folder wins over scraped art.
             val art = Scraper(this).art() + folders.art()
             val info = Scraper(this).info()
+            val categories = all.associateWith { Category.of(Folders.displayName(it), info[it.name]?.genre) }
+            val counts = categories.values.groupingBy { it }.eachCount()
+            // A category that no longer has games (the folder changed) shows everything.
+            val category = libraryCategory?.takeIf { (counts[it] ?: 0) > 0 }
+            val games = if (category == null) all else all.filter { categories[it] == category }
             runOnUiThread {
                 if (running || isFinishing) return@runOnUiThread
                 scrapedInfo = info
@@ -515,14 +520,18 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     libraryMode = m
                     library?.let { libraryPos = it.current }
                     showLibrary()
-                }) { e, uri ->
+                }, { e, uri ->
                     selectedEntry = e
                     selectedName = Folders.displayName(e)
                     selectedArt = uri
                     selectedInfo = scrapedInfo[e.name]?.line()?.ifEmpty { null }
                     selectedScreens = Scraper(this).screens(Folders.displayName(e))
                     bottomScreen?.refresh()
-                }
+                }, category, counts, { c ->
+                    libraryCategory = c
+                    libraryPos = 0
+                    showLibrary()
+                })
                 library = view
                 setContentView(view)
                 if (games.isNotEmpty()) {
@@ -667,6 +676,16 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         get() = getSharedPreferences("settings", MODE_PRIVATE).getString("library_view", null)
             ?.let { n -> LibraryView.Mode.entries.firstOrNull { it.name == n } } ?: LibraryView.Mode.GRID
         set(m) { getSharedPreferences("settings", MODE_PRIVATE).edit().putString("library_view", m.name).apply() }
+
+    /** The library's category filter (null: every game). Remembered between runs. */
+    private var libraryCategory: Category?
+        get() = getSharedPreferences("settings", MODE_PRIVATE).getString("library_category", null)
+            ?.let { n -> Category.entries.firstOrNull { it.name == n } }
+        set(c) {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().apply {
+                if (c == null) remove("library_category") else putString("library_category", c.name)
+            }.apply()
+        }
 
     /** CRT look for the game picture (scanlines, mask, curvature). Remembered between runs. */
     private var crt: Boolean

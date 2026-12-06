@@ -37,6 +37,10 @@ class LibraryView(
     private val mode: Mode = Mode.GRID,
     private val onMode: (Mode) -> Unit = {},
     private val onSelect: (Folders.Entry, Uri?) -> Unit = { _, _ -> },
+    /** The category shown, or null for every game; [counts] has how many games each one has. */
+    private val category: Category? = null,
+    private val counts: Map<Category, Int> = emptyMap(),
+    private val onCategory: (Category?) -> Unit = {},
 ) : LinearLayout(context) {
 
     enum class Mode(val label: String) { GRID("Grid"), LARGE("Large tiles"), CAROUSEL("Carousel"), LIST("List") }
@@ -79,11 +83,13 @@ class LibraryView(
         })
         header.addView(status.apply {
             text = "   ${games.size} game${if (games.size == 1) "" else "s"}" +
+                (category?.let { "  ·  ${it.label}" } ?: "") +
                 if (art.isEmpty()) "  ·  no box art yet (Back › Scrape art & info)" else ""
             textSize = 18f
             setTextColor(MUTED)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         idleStatus = status.text
+        if (counts.size > 1) header.addView(filterButton(), LayoutParams(d(84), d(84)).apply { marginEnd = d(16) })
         if (games.isNotEmpty()) header.addView(viewButton(), LayoutParams(d(84), d(84)))
         addView(header)
 
@@ -128,43 +134,75 @@ class LibraryView(
         setOnClickListener { showViewMenu(this) }
     }
 
-    private fun showViewMenu(anchor: View) {
+    private fun showViewMenu(anchor: View) = showMenu(anchor, Mode.entries.map { m ->
+        MenuRow(m.label, m == mode, ModeIcon(context, m)) { if (m != mode) onMode(m) }
+    })
+
+    /** Top-right button with a funnel; tap for a menu of the categories. Gold while filtering. */
+    private fun filterButton() = FilterIcon(context, category != null).apply {
+        contentDescription = "Category: ${category?.label ?: "All games"}"
+        val bg = GradientDrawable().apply { cornerRadius = 14f; setColor(TILE) }
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(80, 0xD9, 0xB4, 0x5A)), bg, null)
+        setPadding(d(20), d(20), d(20), d(20))
+        setOnClickListener { showCategoryMenu(this) }
+    }
+
+    private fun showCategoryMenu(anchor: View) {
+        val rows = ArrayList<MenuRow>()
+        rows += MenuRow("All games", category == null, count = counts.values.sum()) { if (category != null) onCategory(null) }
+        for (c in Category.entries) {
+            val n = counts[c] ?: continue
+            rows += MenuRow(c.label, c == category, count = n) { if (c != category) onCategory(c) }
+        }
+        showMenu(anchor, rows)
+    }
+
+    private class MenuRow(val label: String, val on: Boolean, val icon: View? = null, val count: Int? = null, val pick: () -> Unit)
+
+    /** A woodgrain drop-down under [anchor], lined up with its right edge. */
+    private fun showMenu(anchor: View, rows: List<MenuRow>) {
         val list = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(d(20), d(20), d(20), d(20))
             minimumWidth = d(420)
-            // Rounded corners; the shadow follows them.
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            clipToOutline = true
             // No intrinsic size, so the wood fills the menu instead of sizing it.
             background = object : android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()) {
                 override fun getIntrinsicWidth() = -1
                 override fun getIntrinsicHeight() = -1
             }.apply { isFilterBitmap = true }
+            // Rounded corners; the shadow follows them.
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) =
                     outline.setRoundRect(0, 0, view.width, view.height, 28f)
             }
+            clipToOutline = true
         }
         val popup = android.widget.PopupWindow(list, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, true).apply {
             elevation = 24f
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
         }
-        for (m in Mode.entries) {
-            val on = m == mode
+        for (row in rows) {
             list.addView(LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(d(24), d(22), d(48), d(22))
-                background = ShineRing(12f, 4f, horizontal = true, fill = TILE).also { it.on = on }
-                addView(ModeIcon(context, m), LayoutParams(d(60), d(60)))
+                setPadding(d(24), if (row.icon != null) d(22) else d(13), d(32), if (row.icon != null) d(22) else d(13))
+                background = ShineRing(12f, 4f, horizontal = true, fill = TILE).also { it.on = row.on }
+                row.icon?.let { addView(it, LayoutParams(d(60), d(60)).apply { marginEnd = d(30) }) }
                 addView(TextView(context).apply {
-                    text = m.label
-                    textSize = 24f
-                    setTextColor(if (on) CREAM else MUTED)
-                    setPadding(d(30), 0, 0, 0)
-                })
-                setOnClickListener { popup.dismiss(); if (!on) onMode(m) }
+                    text = row.label
+                    textSize = if (row.icon != null) 24f else 21f
+                    setTextColor(if (row.on) CREAM else MUTED)
+                }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                row.count?.let { n ->
+                    addView(TextView(context).apply {
+                        text = "$n"
+                        textSize = 18f
+                        setTextColor(MUTED)
+                        setPadding(d(40), 0, 0, 0)
+                    })
+                }
+                setOnClickListener { popup.dismiss(); row.pick() }
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = 4 })
         }
         // Shown unfocusable first so it doesn't bring back the system bars, then made focusable
@@ -181,6 +219,22 @@ class LibraryView(
         }
         popup.isFocusable = true
         popup.update()
+    }
+
+    /** A funnel, for the category filter. */
+    private class FilterIcon(context: Context, private val active: Boolean) : View(context) {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = if (active) GOLD else CREAM }
+        private val path = android.graphics.Path()
+        override fun onDraw(c: android.graphics.Canvas) {
+            val l = paddingLeft.toFloat(); val t = paddingTop.toFloat()
+            val w = (width - paddingLeft - paddingRight).toFloat(); val h = (height - paddingTop - paddingBottom).toFloat()
+            path.reset()
+            path.moveTo(l, t + h * 0.08f); path.lineTo(l + w, t + h * 0.08f)
+            path.lineTo(l + w * 0.6f, t + h * 0.52f); path.lineTo(l + w * 0.6f, t + h * 0.92f)
+            path.lineTo(l + w * 0.4f, t + h * 0.8f); path.lineTo(l + w * 0.4f, t + h * 0.52f)
+            path.close()
+            c.drawPath(path, p)
+        }
     }
 
     /** A small drawn icon for a view: tiles, big tiles, a carousel, or list lines. */
