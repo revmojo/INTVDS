@@ -95,6 +95,7 @@ class LibraryView(
                 selector = StateListDrawable()   // tiles draw their own focus ring
                 isDrawSelectorOnTop = false
                 clipToPadding = false
+                clipChildren = false   // the highlighted tile's zoom spills over its neighbours
                 setPadding(0, 8, 0, 40)
                 adapter = Adapter()
                 setOnItemClickListener { _, _, pos, _ -> select(pos); onPlay(games[pos]) }
@@ -142,7 +143,7 @@ class LibraryView(
     private fun refreshFocus() {
         for (i in 0 until grid.childCount) {
             val tile = grid.getChildAt(i) as? Tile ?: continue
-            tile.setHighlighted(grid.firstVisiblePosition + i == current)
+            tile.setHighlighted(grid.firstVisiblePosition + i == current, animate = true)
         }
     }
 
@@ -186,6 +187,7 @@ class LibraryView(
 
         init {
             orientation = VERTICAL
+            clipChildren = false
             frame.background = GradientDrawable().apply { cornerRadius = 14f; setColor(TILE) }
             frame.foreground = ring
             frame.setPadding(6, 6, 6, 6)
@@ -195,9 +197,20 @@ class LibraryView(
             addView(title, LayoutParams(-1, -2))
         }
 
-        fun setHighlighted(on: Boolean) {
+        private var lit = false
+
+        /** Gold ring, and the cover zooms in a little (animated when moving with the d-pad). */
+        fun setHighlighted(on: Boolean, animate: Boolean = false) {
             ring.setStroke(if (on) 8 else 0, GOLD)
             title.setTextColor(if (on) CREAM else MUTED)
+            if (on == lit && (animate || frame.scaleX == (if (on) ZOOM else 1f))) return
+            lit = on
+            val s = if (on) ZOOM else 1f
+            translationZ = if (on) 8f else 0f   // drawn above its neighbours
+            frame.animate().cancel()
+            if (animate) frame.animate().scaleX(s).scaleY(s).setDuration(140)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            else { frame.scaleX = s; frame.scaleY = s }
         }
 
         fun bind(name: String, uri: Uri?) {
@@ -238,6 +251,7 @@ class LibraryView(
         } catch (_: Exception) { null }
 
         private val BG = Color.rgb(0x1B, 0x13, 0x0D)
+        private const val ZOOM = 1.08f
         private val TILE = Color.rgb(0x3A, 0x26, 0x16)
         private val GOLD = Color.rgb(0xD9, 0xB4, 0x5A)
         private val CREAM = Color.rgb(0xF1, 0xE7, 0xD6)
