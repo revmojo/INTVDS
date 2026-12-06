@@ -64,7 +64,7 @@ class LibraryView(
         header.addView(TextView(context).apply {
             text = "Library"
             textSize = 30f
-            setTypeface(typeface, Typeface.BOLD)
+            typeface = HeaderFont.get(context)
             setTextColor(CREAM)
         })
         val withArt = games.count { art.containsKey(key(it)) }

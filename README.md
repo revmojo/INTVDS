@@ -98,7 +98,8 @@ summary says why; the libretro results are kept.
 INTVDS is free software under the GNU General Public License, version 2 or (at your option) any
 later version: see [LICENSE](LICENSE). It has to be GPL because it links the FreeIntv core
 (GPLv2 or later). Third-party code in the app (FreeIntv, libretro-common, stb_image, the Kotlin
-standard library), what is not included (BIOS, games, overlays, art, manuals), and the online
+standard library, and the "Intellivision" header font by Goatmeal, which is CC BY-NC-SA 3.0
+and so keeps the app non-commercial), what is not included (BIOS, games, overlays, art, manuals), and the online
 sources the scraper reads are listed in [licenses/NOTICES.txt](licenses/NOTICES.txt). The app shows
 the same notices and licence texts under Back › About & licences; they are packaged from
 `licenses/`.

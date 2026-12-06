@@ -40,6 +40,8 @@ android {
 
     // Licence texts and third-party notices, shown on the About page.
     sourceSets["main"].assets.srcDir(rootProject.file("licenses"))
+    // The header font, with its licence and readme (which must travel with it).
+    sourceSets["main"].assets.srcDir(rootProject.file("fonts"))
 
     externalNativeBuild {
         cmake {

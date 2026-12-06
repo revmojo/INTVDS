@@ -58,6 +58,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+"Intellivision" font (large header text)
+---------------------------------------
+"Intellivision" by Goatmeal, made with FontStruct:
+https://fontstruct.com/fontstructions/show/167964
+License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0
+(https://creativecommons.org/licenses/by-nc-sa/3.0/). This font is not covered
+by the GPL: it is licensed separately, and its non-commercial term means it
+(and so this app as shipped) may not be sold. Its own license.txt and readme.txt
+are in the app next to the font file (assets/intellivision/).
+
 Kotlin standard library
 -----------------------
 Copyright JetBrains s.r.o. and Kotlin Programming Language contributors.

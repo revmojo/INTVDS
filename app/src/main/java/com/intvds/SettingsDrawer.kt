@@ -54,7 +54,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
         panel.addView(TextView(context).apply {
             text = title
             textSize = 28f
-            setTypeface(typeface, Typeface.BOLD)
+            typeface = HeaderFont.get(context)
             setTextColor(CREAM)
         })
         if (subtitle != null) panel.addView(TextView(context).apply {

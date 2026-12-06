@@ -32,9 +32,9 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
     }
-    private val title = TextView(context).apply {
+    private val title = FitTitle(context).apply {
         textSize = 34f
-        setTypeface(typeface, Typeface.BOLD)
+        typeface = HeaderFont.get(context)
         setTextColor(Color.rgb(0xF1, 0xE7, 0xD6))
     }
     private val sub = TextView(context).apply {
@@ -158,5 +158,28 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
             val bmp = LibraryView.decodeCover(context, art, 500, 680)
             post { if (shown == art) cover.setImageBitmap(bmp) }
         }.start()
+    }
+}
+
+/**
+ * A title that shrinks its text (down to a floor) until its longest word fits on a line, so the
+ * wide pixel header font wraps between words instead of splitting them.
+ */
+private class FitTitle(context: Context) : TextView(context) {
+    private var baseSizePx = 0f
+
+    override fun setTextSize(size: Float) { super.setTextSize(size); baseSizePx = textSize }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val avail = MeasureSpec.getSize(widthMeasureSpec) - totalPaddingLeft - totalPaddingRight
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && avail > 0 && baseSizePx > 0) {
+            val p = android.text.TextPaint(paint)
+            var size = baseSizePx
+            val words = text.split(' ').filter { it.isNotEmpty() }
+            fun widest(): Float { p.textSize = size; return words.maxOfOrNull { p.measureText(it) } ?: 0f }
+            while (size > baseSizePx * 0.45f && widest() > avail) size -= 1f
+            if (size != paint.textSize) super.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
