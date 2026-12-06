@@ -35,6 +35,7 @@ class LibraryView(
     private val onPlay: (Folders.Entry) -> Unit,
     private val onFolders: () -> Unit,
     private val mode: Mode = Mode.GRID,
+    private val onMode: (Mode) -> Unit = {},
     private val onSelect: (Folders.Entry, Uri?) -> Unit = { _, _ -> },
 ) : LinearLayout(context) {
 
@@ -80,6 +81,7 @@ class LibraryView(
             setTextColor(MUTED)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         idleStatus = status.text
+        if (games.isNotEmpty()) header.addView(viewButton(), LayoutParams(84, 84))
         addView(header)
 
         if (games.isEmpty()) {
@@ -110,6 +112,82 @@ class LibraryView(
                 })
             }
             addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+    }
+
+    /** Top-right button showing the current view's icon; tap for a menu of the views. */
+    private fun viewButton() = ModeIcon(context, mode).apply {
+        contentDescription = "View: ${mode.label}"
+        val bg = GradientDrawable().apply { cornerRadius = 14f; setColor(TILE) }
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(80, 0xD9, 0xB4, 0x5A)), bg, null)
+        setPadding(18, 18, 18, 18)
+        setOnClickListener { showViewMenu(this) }
+    }
+
+    private fun showViewMenu(anchor: View) {
+        val list = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(14, 14, 14, 14)
+            // No intrinsic size, so the wood fills the menu instead of sizing it.
+            background = object : android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()) {
+                override fun getIntrinsicWidth() = -1
+                override fun getIntrinsicHeight() = -1
+            }.apply { isFilterBitmap = true }
+        }
+        val popup = android.widget.PopupWindow(list, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, true).apply {
+            elevation = 24f
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        }
+        for (m in Mode.entries) {
+            val on = m == mode
+            list.addView(LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(20, 14, 36, 14)
+                background = GradientDrawable().apply {
+                    cornerRadius = 12f
+                    setColor(if (on) TILE else Color.TRANSPARENT)
+                    setStroke(if (on) 4 else 0, GOLD)
+                }
+                addView(ModeIcon(context, m), LayoutParams(48, 48))
+                addView(TextView(context).apply {
+                    text = m.label
+                    textSize = 20f
+                    setTextColor(if (on) CREAM else MUTED)
+                    setPadding(24, 0, 0, 0)
+                })
+                setOnClickListener { popup.dismiss(); if (!on) onMode(m) }
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = 4 })
+        }
+        // Shown unfocusable first so it doesn't bring back the system bars, then made focusable
+        // (for Back and the d-pad) once its window has the bars hidden too.
+        popup.isFocusable = false
+        popup.showAsDropDown(anchor, 0, 12, Gravity.END)
+        list.windowInsetsController?.let {
+            it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            it.hide(android.view.WindowInsets.Type.systemBars())
+        }
+        popup.isFocusable = true
+        popup.update()
+    }
+
+    /** A small drawn icon for a view: tiles, big tiles, a carousel, or list lines. */
+    private class ModeIcon(context: Context, private val m: Mode) : View(context) {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = CREAM }
+        private val r = android.graphics.RectF()
+        override fun onDraw(c: android.graphics.Canvas) {
+            val l = paddingLeft.toFloat(); val t = paddingTop.toFloat()
+            val w = (width - paddingLeft - paddingRight).toFloat(); val h = (height - paddingTop - paddingBottom).toFloat()
+            fun box(x0: Float, y0: Float, x1: Float, y1: Float, a: Int = 255) {
+                p.alpha = a; r.set(l + x0 * w, t + y0 * h, l + x1 * w, t + y1 * h); c.drawRoundRect(r, 3f, 3f, p)
+            }
+            when (m) {
+                Mode.GRID -> for (i in 0..2) for (j in 0..2) box(i * 0.36f, j * 0.36f, i * 0.36f + 0.28f, j * 0.36f + 0.28f)
+                Mode.LARGE -> for (i in 0..1) for (j in 0..1) box(i * 0.54f, j * 0.54f, i * 0.54f + 0.46f, j * 0.54f + 0.46f)
+                Mode.CAROUSEL -> { box(0f, 0.25f, 0.2f, 0.75f, 150); box(0.8f, 0.25f, 1f, 0.75f, 150); box(0.26f, 0.05f, 0.74f, 0.95f) }
+                Mode.LIST -> for (j in 0..3) { box(0f, j * 0.27f + 0.02f, 0.16f, j * 0.27f + 0.18f); box(0.26f, j * 0.27f + 0.04f, 1f, j * 0.27f + 0.16f) }
+            }
         }
     }
 

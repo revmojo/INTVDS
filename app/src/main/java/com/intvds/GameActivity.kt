@@ -309,7 +309,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             runOnUiThread {
                 if (running || isFinishing) return@runOnUiThread
                 scrapedInfo = info
-                val view = LibraryView(this, games, art, ::launch, { showSetup() }, libraryMode) { e, uri ->
+                val view = LibraryView(this, games, art, ::launch, { showSetup() }, libraryMode, { m ->
+                    libraryMode = m
+                    library?.let { libraryPos = it.current }
+                    showLibrary()
+                }) { e, uri ->
                     selectedEntry = e
                     selectedName = Folders.displayName(e)
                     selectedArt = uri
