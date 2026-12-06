@@ -15,7 +15,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
@@ -76,17 +75,12 @@ class LibraryView(
             setTextColor(MUTED)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         idleStatus = status.text
-        header.addView(Button(context).apply {
-            text = "Folders"
-            textSize = 18f
-            isFocusable = false   // keep gamepad focus in the grid; touch still works
-            setOnClickListener { onFolders() }
-        })
         addView(header)
 
         if (games.isEmpty()) {
             addView(TextView(context).apply {
-                text = "No games in your game folder yet.\nAdd .int, .bin, .rom or .zip files, or tap Folders."
+                text = "No games in your game folder yet.\nAdd .int, .bin, .rom or .zip files, or tap here (or Back › Folders) to pick another folder."
+                setOnClickListener { onFolders() }
                 textSize = 22f
                 setTextColor(MUTED)
                 gravity = Gravity.CENTER
