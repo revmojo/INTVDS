@@ -66,7 +66,7 @@ class LibraryView(
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12, 0, 12, 60)
+            setPadding(12, 0, 12, 32)
         }
         header.addView(TextView(context).apply {
             text = "Library"
@@ -101,7 +101,7 @@ class LibraryView(
                 isDrawSelectorOnTop = false
                 clipToPadding = false
                 clipChildren = false   // the highlighted tile's zoom spills over its neighbours
-                setPadding(0, 8, 0, 40)
+                setPadding(0, 36, 0, 40)   // room above for the highlighted tile's zoom and ring
                 adapter = Adapter()
                 setOnItemClickListener { _, _, pos, _ -> select(pos); onPlay(games[pos]) }
                 setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
