@@ -3,7 +3,6 @@ package com.intvds
 import android.graphics.Bitmap
 import android.graphics.Color
 import kotlin.math.floor
-import kotlin.math.sin
 
 /**
  * A dark walnut woodgrain, drawn in code (no image files), for menu backgrounds. The grain runs
@@ -12,34 +11,57 @@ import kotlin.math.sin
 object Woodgrain {
     private var cached: Bitmap? = null
 
-    /** A 280x540 tile; shown stretched to the panel size (filtered, so it stays smooth). */
-    @Synchronized fun bitmap(): Bitmap = cached ?: make(280, 540).also { cached = it }
+    /** Drawn at the menu panel's size (560x1080 on the Thor's top screen). */
+    @Synchronized fun bitmap(): Bitmap = cached ?: make(560, 1080).also { cached = it }
 
     /** Builds it in the background at startup, so the first menu opens without a pause. */
     fun warmUp() { Thread { bitmap() }.start() }
 
+    /**
+     * Models a flat-sawn walnut board: a slice through a log whose growth rings are cylinders
+     * around an axis running sideways. Where the slice dips towards the axis the rings show as
+     * long arches (cathedral figure). Each ring is light early wood fading into a dark band of
+     * late wood; ring widths vary year to year. Pores show as short dark streaks along the grain.
+     */
     private fun make(w: Int, h: Int): Bitmap {
         val px = IntArray(w * h)
-        val dark = floatArrayOf(0x1E.toFloat(), 0x14.toFloat(), 0x0C.toFloat())
-        val light = floatArrayOf(0x34.toFloat(), 0x23.toFloat(), 0x15.toFloat())
+        val early = floatArrayOf(0x3B.toFloat(), 0x27.toFloat(), 0x17.toFloat())
+        val late = floatArrayOf(0x17.toFloat(), 0x0E.toFloat(), 0x08.toFloat())
+        val axisY = h * 0.62f
         for (y in 0 until h) for (x in 0 until w) {
-            // Grain lines along x, bent gently by slow noise and unevenly spaced, like walnut.
-            val warp = 22f * noise(x * 0.0025f, y * 0.012f) + 3f * noise(x * 0.012f, y * 0.05f + 7f)
-            val phase = (y + warp) * 0.23f + 5f * noise(x * 0.0015f + 3f, y * 0.03f)
-            val ring = 0.5f + 0.5f * sin(phase)
-            val band = ring * ring * ring * ring              // thin lighter streaks, wide dark spans
-            val fibre = noise(x * 0.025f, y * 1.1f + 31f)     // long fine streaks running sideways
-            val pore = noise(x * 0.06f + 5f, y * 2.3f)        // finer texture inside the streaks
-            val broad = noise(x * 0.003f + 11f, y * 0.008f)    // slow light/dark variation
-            val t = (0.1f + 0.3f * band + 0.3f * fibre * fibre + 0.12f * pore + 0.25f * broad).coerceIn(0f, 1f)
+            val fx = x.toFloat(); val fy = y.toFloat()
+            // Wobble the wood a little so rings never run perfectly straight.
+            val dy = fy - axisY + 40f * fbm(fx * 0.0016f, fy * 0.002f) - 20f
+            // Depth of the cut below the board surface, drifting along the length.
+            val depth = 120f + 0.11f * fx + 70f * fbm(fx * 0.0012f + 9f, fy * 0.0009f)
+            val r = kotlin.math.sqrt(dy * dy + depth * depth)
+            // Ring position, with uneven years (a function of radius only, so rings stay whole).
+            val ring = r / 11f + 1.6f * fbm(r * 0.025f, 3.7f) + 0.25f * noise(fx * 0.03f, fy * 0.05f)
+            val p = ring - floor(ring)
+            val lateWood = smooth(0.45f, 0.88f, p) * (1f - smooth(0.93f, 1f, p))
+            // Pores and fibres: fine streaks stretched along the grain.
+            val pore = noise(fx * 0.06f, fy * 0.85f + 17f)
+            val pores = ((pore - 0.62f) * 2.6f).coerceIn(0f, 1f)
+            val fibre = noise(fx * 0.012f + 5f, fy * 0.45f)
+            val broad = fbm(fx * 0.0018f + 21f, fy * 0.0022f)   // slow tone changes across the board
+            var t = 0.78f - 0.5f * lateWood - 0.28f * pores - 0.12f * fibre + 0.35f * (broad - 0.5f)
+            t = t.coerceIn(0f, 1f)
+            val warm = 1f + 0.06f * (broad - 0.5f)               // a touch redder in the lighter areas
             px[y * w + x] = Color.rgb(
-                (dark[0] + (light[0] - dark[0]) * t).toInt(),
-                (dark[1] + (light[1] - dark[1]) * t).toInt(),
-                (dark[2] + (light[2] - dark[2]) * t).toInt(),
+                ((late[0] + (early[0] - late[0]) * t) * warm).toInt().coerceIn(0, 255),
+                (late[1] + (early[1] - late[1]) * t).toInt(),
+                (late[2] + (early[2] - late[2]) * t).toInt(),
             )
         }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
+
+    private fun smooth(a: Float, b: Float, x: Float): Float {
+        val t = ((x - a) / (b - a)).coerceIn(0f, 1f); return t * t * (3 - 2 * t)
+    }
+
+    private fun fbm(x: Float, y: Float): Float =
+        (noise(x, y) * 0.57f + noise(x * 2.03f + 1.7f, y * 2.03f + 9.2f) * 0.29f + noise(x * 4.1f + 3.1f, y * 4.1f + 2.3f) * 0.14f)
 
     /** Smooth value noise in 0..1. */
     private fun noise(x: Float, y: Float): Float {
