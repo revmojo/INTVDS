@@ -61,6 +61,11 @@ collection. Manuals: Y in the library, or Manual in the menu (also during a game
 The PDF downloads the first time and is kept; the viewer shows a page or two-page spread at a
 time (d-pad or L1/R1 or tap to turn, B to close).
 
+CRT filter: Back › CRT filter turns it on or off (remembered). The game picture is drawn with
+OpenGL ES; with the filter on, a shader adds scanlines (wider on bright lines), an
+aperture-grille mask, a little horizontal softness, slight screen curvature and a vignette.
+Off draws sharp pixels.
+
 Controller overlays (optional): Folders › Overlays folder. Pick the folder with your overlay
 images (one card per game, named like the game, e.g. "Astrosmash.png"; a folder holding an
 unzipped overlay pack also works). INTVDS never ships overlays. When a game starts, its card

@@ -359,6 +359,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         setContentView(root)
 
+        Native.setCrt(crt)
         if (!Native.load(biosDir.absolutePath, rom.absolutePath)) {
             showNotice("Couldn't load the game", rom.name)
             return
@@ -442,6 +443,14 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     }
 
     /** Back (from either screen): opens the menu, or closes it if it's open. */
+    /** CRT look for the game picture (scanlines, mask, curvature). Remembered between runs. */
+    private var crt: Boolean
+        get() = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("crt", false)
+        set(on) {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("crt", on).apply()
+            Native.setCrt(on)
+        }
+
     fun toggleMenu() {
         if (keypadDisplayId < 0) { finish(); return }   // the "dual-screen required" notice
         if (drawer.isOpen) { drawer.close(); return }
@@ -457,6 +466,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             items += SettingsDrawer.Item("Back to ${if (library != null) "library" else "setup"}") { drawer.close() }
             if (library != null && selectedHasManual) items += SettingsDrawer.Item("Manual: ${selectedName?.substringBefore(" (")}") { openManual() }
             if (library != null) items += SettingsDrawer.Item(if (scraping) "Scraping…" else "Scrape art & info") { scrape() }
+        }
+        items += SettingsDrawer.Item("CRT filter: ${if (crt) "On" else "Off"}") {
+            crt = !crt
+            drawer.close()
+            toast(if (crt) "CRT filter on" else "CRT filter off")
         }
         items += SettingsDrawer.Item("Folders") { closeGame(toLibrary = false); showSetup() }
         items += SettingsDrawer.Item("Quit INTVDS") { quit() }

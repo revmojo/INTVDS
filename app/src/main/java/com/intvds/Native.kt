@@ -11,6 +11,7 @@ object Native {
     @JvmStatic external fun setPaused(paused: Boolean)
     @JvmStatic external fun stop()
     @JvmStatic external fun setSurface(surface: Surface?)
+    @JvmStatic external fun setCrt(on: Boolean)
     /** index 0-11 = 1..9, Clear, 0, Enter; -1 releases. player = libretro port (0/1). */
     @JvmStatic external fun setKeypad(player: Int, index: Int)
     /** bits = libretro joypad bitmask; lx/ly = left stick, -32768..32767. */

@@ -21,5 +21,5 @@ target_compile_options(freeintv PRIVATE -O2 -fPIC -Wno-unused-variable -Wno-ever
 
 add_library(intvds SHARED intvds_jni.c)
 target_compile_options(intvds PRIVATE -O2 -Wall)
-target_link_libraries(intvds PRIVATE freeintv android log aaudio m)
+target_link_libraries(intvds PRIVATE freeintv android log aaudio m EGL GLESv2)
 target_link_options(intvds PRIVATE "-Wl,-z,max-page-size=16384")

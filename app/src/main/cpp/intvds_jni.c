@@ -2,7 +2,8 @@
  * INTVDS native frontend for the patched FreeIntv core (GPLv2 or later).
  *
  * Runs the core on its own thread. Audio (AAudio, blocking writes) paces the
- * emulation; video is scaled with nearest-neighbour into an ANativeWindow.
+ * emulation; video is drawn with OpenGL ES 2 into the game window, either as
+ * sharp pixels or through a CRT shader (scanlines, aperture mask, curvature).
  * Controller state lives here as atomics, so both Activities (top game screen
  * and bottom keypad screen) can feed it from their UI threads.
  */
@@ -10,6 +11,8 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
+#include <EGL/egl.h>
+#include <GLES2/gl2.h>
 #include <aaudio/AAudio.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -48,7 +51,7 @@ static pthread_mutex_t g_win_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Held around each retro_run, so save/load state never sees a frame half done. */
 static pthread_mutex_t g_run_lock = PTHREAD_MUTEX_INITIALIZER;
 static ANativeWindow *g_window;
-static int g_win_scale;              /* 0 = geometry not set yet */
+static atomic_bool g_crt;            /* CRT filter on */
 
 static uint32_t g_frame[MAX_W * MAX_H];
 static unsigned g_fw = 352, g_fh = 224;
@@ -214,51 +217,173 @@ static void audio_open(void)
     AAudioStreamBuilder_delete(b);
 }
 
-/* ---------- video ---------- */
-static inline uint32_t xrgb_to_rgbx(uint32_t p)
+/* ---------- video ----------
+ * Drawn on the emulation thread. The EGL context is made current only while a
+ * frame is drawn, under g_win_lock, so setSurface (UI thread) can drop the EGL
+ * surface at any time it holds the lock.
+ */
+static EGLDisplay g_dpy = EGL_NO_DISPLAY;
+static EGLConfig g_cfg;
+static EGLContext g_ctx = EGL_NO_CONTEXT;
+static EGLSurface g_surf = EGL_NO_SURFACE;
+static GLuint g_prog[2], g_tex, g_vbo;
+static unsigned g_tex_w, g_tex_h;
+static uint32_t g_rgba[MAX_W * MAX_H];
+
+static const char *VS =
+    "attribute vec2 pos;\n"
+    "varying vec2 uv;\n"
+    "void main() { uv = vec2(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5); gl_Position = vec4(pos, 0.0, 1.0); }\n";
+
+/* Sharp pixels: the texture is sampled nearest. */
+static const char *FS_PLAIN =
+    "precision mediump float;\n"
+    "uniform sampler2D tex;\n"
+    "varying vec2 uv;\n"
+    "void main() { gl_FragColor = vec4(texture2D(tex, uv).rgb, 1.0); }\n";
+
+/* CRT: slight barrel curvature, a little horizontal softness, scanlines that
+   widen on bright lines, an aperture-grille mask and a gentle vignette. */
+static const char *FS_CRT =
+    "precision highp float;\n"
+    "uniform sampler2D tex;\n"
+    "uniform vec2 src;\n"
+    "varying vec2 uv;\n"
+    "vec2 curve(vec2 p) {\n"
+    "  p = p * 2.0 - 1.0;\n"
+    "  vec2 o = abs(p.yx) / vec2(7.0, 5.5);\n"
+    "  p = p + p * o * o;\n"
+    "  return p * 0.5 + 0.5;\n"
+    "}\n"
+    "vec3 px(vec2 cell) { return texture2D(tex, (cell + 0.5) / src).rgb; }\n"
+    "void main() {\n"
+    "  vec2 c = curve(uv);\n"
+    "  if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "  vec2 p = c * src;\n"
+    "  vec2 cell = floor(p);\n"
+    "  float fx = fract(p.x) - 0.5;\n"
+    "  vec3 col = px(cell);\n"
+    "  vec3 nb = px(vec2(cell.x + (fx < 0.0 ? -1.0 : 1.0), cell.y));\n"
+    "  col = mix(col, nb, smoothstep(0.25, 0.5, abs(fx)) * 0.45);\n"
+    "  float lum = dot(col, vec3(0.299, 0.587, 0.114));\n"
+    "  float dy = fract(p.y) - 0.5;\n"
+    "  float width = mix(0.30, 0.48, lum);\n"
+    "  float scan = exp(-(dy * dy) / (2.0 * width * width) * 2.2);\n"
+    "  col *= mix(0.30, 1.0, scan);\n"
+    "  float m = mod(gl_FragCoord.x, 3.0);\n"
+    "  vec3 mask = m < 1.0 ? vec3(1.0, 0.78, 0.78) : (m < 2.0 ? vec3(0.78, 1.0, 0.78) : vec3(0.78, 0.78, 1.0));\n"
+    "  col *= mask * 1.38;\n"
+    "  vec2 v = c * (1.0 - c);\n"
+    "  col *= pow(clamp(v.x * v.y * 18.0, 0.0, 1.0), 0.18);\n"
+    "  gl_FragColor = vec4(min(col, 1.0), 1.0);\n"
+    "}\n";
+
+static GLuint compile(GLenum type, const char *src)
 {
-    /* XRGB8888 (0x00RRGGBB) -> WINDOW_FORMAT_RGBX_8888 bytes R,G,B,X */
-    return 0xFF000000u | (p & 0x0000FF00u) | ((p >> 16) & 0xFFu) | ((p & 0xFFu) << 16);
+    GLuint sh = glCreateShader(type);
+    glShaderSource(sh, 1, &src, NULL);
+    glCompileShader(sh);
+    GLint ok = 0;
+    glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[512];
+        glGetShaderInfoLog(sh, sizeof log, NULL, log);
+        LOGW("shader: %s", log);
+    }
+    return sh;
+}
+
+static GLuint link_prog(const char *fs)
+{
+    GLuint p = glCreateProgram();
+    glAttachShader(p, compile(GL_VERTEX_SHADER, VS));
+    glAttachShader(p, compile(GL_FRAGMENT_SHADER, fs));
+    glBindAttribLocation(p, 0, "pos");
+    glLinkProgram(p);
+    GLint ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) LOGW("shader program didn't link");
+    return p;
+}
+
+/* Display, config and context, once per process. */
+static bool gl_init(void)
+{
+    if (g_ctx != EGL_NO_CONTEXT) return true;
+    g_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    if (g_dpy == EGL_NO_DISPLAY || !eglInitialize(g_dpy, NULL, NULL)) { LOGW("EGL init failed"); return false; }
+    const EGLint attrs[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                             EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE };
+    EGLint n = 0;
+    if (!eglChooseConfig(g_dpy, attrs, &g_cfg, 1, &n) || n < 1) { LOGW("no EGL config"); return false; }
+    const EGLint ctx_attrs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+    g_ctx = eglCreateContext(g_dpy, g_cfg, EGL_NO_CONTEXT, ctx_attrs);
+    if (g_ctx == EGL_NO_CONTEXT) { LOGW("no EGL context"); return false; }
+    return true;
+}
+
+/* Programs, texture and quad, the first time the context is current. */
+static void gl_objects(void)
+{
+    if (g_prog[0]) return;
+    g_prog[0] = link_prog(FS_PLAIN);
+    g_prog[1] = link_prog(FS_CRT);
+    static const GLfloat quad[] = { -1, -1, 1, -1, -1, 1, 1, 1 };
+    glGenBuffers(1, &g_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW);
+    glGenTextures(1, &g_tex);
+    glBindTexture(GL_TEXTURE_2D, g_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
 static void blit_frame(void)
 {
     pthread_mutex_lock(&g_win_lock);
-    if (!g_window) { pthread_mutex_unlock(&g_win_lock); return; }
+    if (!g_window || !gl_init()) { pthread_mutex_unlock(&g_win_lock); return; }
+    if (g_surf == EGL_NO_SURFACE) {
+        g_surf = eglCreateWindowSurface(g_dpy, g_cfg, g_window, NULL);
+        if (g_surf == EGL_NO_SURFACE) { LOGW("no EGL surface"); pthread_mutex_unlock(&g_win_lock); return; }
+        eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx);
+        eglSwapInterval(g_dpy, 0);        /* audio paces the emulation, not vsync */
+        LOGI("video: GL surface %dx%d", ANativeWindow_getWidth(g_window), ANativeWindow_getHeight(g_window));
+    } else if (!eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx)) {
+        pthread_mutex_unlock(&g_win_lock); return;
+    }
+    gl_objects();
 
     unsigned fw = g_fw, fh = g_fh;
-    if (!g_win_scale) {
-        /* Integer upscale to at least the view size, so the compositor only
-           shrinks slightly and the pixels stay sharp. */
-        int vw = ANativeWindow_getWidth(g_window), vh = ANativeWindow_getHeight(g_window);
-        double sx = (double)vw / fw, sy = (double)vh / fh;
-        int s = (int)ceil(sx < sy ? sx : sy);
-        if (s < 1) s = 1;
-        if (s > 6) s = 6;
-        ANativeWindow_setBuffersGeometry(g_window, fw * s, fh * s, WINDOW_FORMAT_RGBX_8888);
-        g_win_scale = s;
-        LOGI("video: view %dx%d, frame %ux%u, scale %d", vw, vh, fw, fh, s);
+    for (unsigned i = 0, n = fw * fh; i < n; i++) {
+        uint32_t c = g_frame[i];   /* XRGB8888 -> bytes R,G,B,A */
+        g_rgba[i] = 0xFF000000u | (c & 0x0000FF00u) | ((c >> 16) & 0xFFu) | ((c & 0xFFu) << 16);
+    }
+    glBindTexture(GL_TEXTURE_2D, g_tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (fw != g_tex_w || fh != g_tex_h) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, fw, fh, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_rgba);
+        g_tex_w = fw; g_tex_h = fh;
+    } else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, fw, fh, GL_RGBA, GL_UNSIGNED_BYTE, g_rgba);
     }
 
-    ANativeWindow_Buffer buf;
-    if (ANativeWindow_lock(g_window, &buf, NULL) == 0) {
-        int s = g_win_scale;
-        if ((unsigned)buf.width >= fw * s && (unsigned)buf.height >= fh * s) {
-            uint32_t *dst = (uint32_t *)buf.bits;
-            for (unsigned y = 0; y < fh; y++) {
-                uint32_t *row = dst + (size_t)y * s * buf.stride;
-                const uint32_t *src = &g_frame[y * fw];
-                uint32_t *o = row;
-                for (unsigned x = 0; x < fw; x++) {
-                    uint32_t c = xrgb_to_rgbx(src[x]);
-                    for (int k = 0; k < s; k++) *o++ = c;
-                }
-                for (int k = 1; k < s; k++)
-                    memcpy(row + (size_t)k * buf.stride, row, fw * s * 4);
-            }
-        }
-        ANativeWindow_unlockAndPost(g_window);
-    }
+    EGLint w = 0, h = 0;
+    eglQuerySurface(g_dpy, g_surf, EGL_WIDTH, &w);
+    eglQuerySurface(g_dpy, g_surf, EGL_HEIGHT, &h);
+    glViewport(0, 0, w, h);
+    GLuint prog = g_prog[atomic_load(&g_crt) ? 1 : 0];
+    glUseProgram(prog);
+    glUniform1i(glGetUniformLocation(prog, "tex"), 0);
+    GLint srcLoc = glGetUniformLocation(prog, "src");
+    if (srcLoc >= 0) glUniform2f(srcLoc, (float)fw, (float)fh);
+    glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    eglSwapBuffers(g_dpy, g_surf);
+    eglMakeCurrent(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     pthread_mutex_unlock(&g_win_lock);
 }
 
@@ -413,10 +538,17 @@ JNIEXPORT void JNICALL JNIFN(setSurface)(JNIEnv *env, jclass cls, jobject surfac
 {
     (void)cls;
     pthread_mutex_lock(&g_win_lock);
+    /* Not current anywhere while we hold the lock, so it can go now. */
+    if (g_surf != EGL_NO_SURFACE) { eglDestroySurface(g_dpy, g_surf); g_surf = EGL_NO_SURFACE; }
     if (g_window) { ANativeWindow_release(g_window); g_window = NULL; }
     if (surface) g_window = ANativeWindow_fromSurface(env, surface);
-    g_win_scale = 0;
     pthread_mutex_unlock(&g_win_lock);
+}
+
+JNIEXPORT void JNICALL JNIFN(setCrt)(JNIEnv *env, jclass cls, jboolean on)
+{
+    (void)env; (void)cls;
+    atomic_store(&g_crt, on);
 }
 
 JNIEXPORT void JNICALL JNIFN(setKeypad)(JNIEnv *env, jclass cls, jint player, jint index)
