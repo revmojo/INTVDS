@@ -135,7 +135,7 @@ class Folders(private val context: Context) {
     /** Games in the ROM folder: .int/.bin/.rom files, and .zip files (the first ROM inside is used). */
     fun roms(): List<Entry> {
         val tree = get(Kind.ROMS) ?: return emptyList()
-        return list(tree).filter { it.name.substringAfterLast('.', "").lowercase() in ROM_EXTS + "zip" }
+        return list(tree).filter { !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in ROM_EXTS + "zip" }
             .filter { it.name.lowercase() !in BIOS_FILES }   // in case both picks are the same folder
             .sortedBy { it.name.lowercase() }
     }
@@ -160,7 +160,7 @@ class Folders(private val context: Context) {
             ?: rootId
         val out = HashMap<String, Uri>()
         children(tree, dirId, dirs = false)
-            .filter { it.name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+            .filter { !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp") }
             .sortedBy { it.name }
             .forEach { out.putIfAbsent(artKey(it.name.substringBeforeLast('.')), it.uri) }
         return out
@@ -173,8 +173,9 @@ class Folders(private val context: Context) {
     fun overlays(): List<Entry> {
         val tree = get(Kind.OVERLAYS) ?: return emptyList()
         val rootId = DocumentsContract.getTreeDocumentId(tree)
+        // Hidden files are skipped: copying from a Mac adds a "._Name.png" twin per image.
         fun images(id: String) = children(tree, id, dirs = false)
-            .filter { it.name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+            .filter { !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp") }
         return images(rootId).ifEmpty {
             children(tree, rootId, dirs = true).flatMap { images(DocumentsContract.getDocumentId(it.uri)) }
         }
