@@ -5,16 +5,29 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
  * Bottom screen while the library is showing: the selected game's cover and name, and how to
- * start it. Keeping our own Activity on the bottom screen also keeps gamepad input in the app,
+ * start it. Tapping the cover or a screenshot shows it full-screen; a tap or any button closes it. Keeping our own Activity on the bottom screen also keeps gamepad input in the app,
  * because the Thor sends the gamepad to whichever screen was touched last.
  */
-class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLayout(context) {
+class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayout(context) {
+
+    private val row = LinearLayout(context)
+    private var zoomedUri: Uri? = null
+    private val zoomImage = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+    private val zoom = FrameLayout(context).apply {
+        setBackgroundColor(Color.argb(235, 0x0B, 0x08, 0x05))
+        visibility = GONE
+        setPadding(24, 24, 24, 24)
+        addView(zoomImage, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        setOnClickListener { closeZoom() }
+    }
+    val zoomed get() = zoom.visibility == VISIBLE
 
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
@@ -42,7 +55,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
     private val shots = LinearLayout(context).apply {
-        orientation = HORIZONTAL
+        orientation = LinearLayout.HORIZONTAL
         setPadding(0, 28, 0, 0)
     }
     private val shotViews = List(2) {
@@ -52,24 +65,57 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
     private var shown: Uri? = null
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(Color.rgb(0x1B, 0x13, 0x0D))
-        setPadding(70, 70, 70, 70)
-        addView(cover, LayoutParams(0, LayoutParams.MATCH_PARENT, 0.42f))
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(70, 70, 70, 70)
+        row.addView(cover, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 0.42f))
         val col = LinearLayout(context).apply {
-            orientation = VERTICAL
+            orientation = LinearLayout.VERTICAL
             setPadding(60, 0, 0, 0)
             addView(title); addView(sub); addView(details); addView(about); addView(shots)
             shotViews.forEachIndexed { i, v ->
-                shots.addView(v, LayoutParams(0, 190, 1f).apply { if (i == 0) marginEnd = 16 })
+                shots.addView(v, LinearLayout.LayoutParams(0, 190, 1f).apply { if (i == 0) marginEnd = 16 })
             }
         }
-        addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.58f))
-        setOnClickListener { onPlay() }
+        row.addView(col, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.58f))
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(zoom, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        row.setOnClickListener { onPlay() }
+        cover.setOnClickListener { shown?.let { openZoom(it, cover) } ?: onPlay() }
+        shotViews.forEachIndexed { i, v -> v.setOnClickListener { shownShots.getOrNull(i)?.let { openZoom(it, v) } ?: onPlay() } }
         isFocusable = false                  // no grey system focus overlay when the gamepad is used
         defaultFocusHighlightEnabled = false
         show(null, null)
+    }
+
+    /** Shows an image full-screen, growing out of the view that was tapped. */
+    private fun openZoom(uri: Uri, from: android.view.View) {
+        zoomedUri = uri
+        zoomImage.setImageBitmap(null)
+        zoom.visibility = VISIBLE
+        zoom.alpha = 0f
+        zoom.animate().alpha(1f).setDuration(150).start()
+        val w = width.coerceAtLeast(1); val h = height.coerceAtLeast(1)
+        val loc = IntArray(2); from.getLocationInWindow(loc)
+        val me = IntArray(2); getLocationInWindow(me)
+        zoomImage.pivotX = (loc[0] - me[0] + from.width / 2f)
+        zoomImage.pivotY = (loc[1] - me[1] + from.height / 2f)
+        zoomImage.scaleX = 0.4f; zoomImage.scaleY = 0.4f
+        zoomImage.animate().scaleX(1f).scaleY(1f).setDuration(200)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        Thread {
+            val bmp = LibraryView.decodeCover(context, uri, w, h)
+            post { if (zoomedUri == uri) zoomImage.setImageBitmap(bmp) }
+        }.start()
+    }
+
+    /** Closes the full-screen image; false if none was open. */
+    fun closeZoom(): Boolean {
+        if (!zoomed) return false
+        zoomedUri = null
+        zoom.animate().alpha(0f).setDuration(120).withEndAction { zoom.visibility = GONE; zoomImage.setImageBitmap(null) }.start()
+        return true
     }
 
     /** Title screen and gameplay screenshot, under the text. */
@@ -89,6 +135,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
 
     fun show(name: String?, art: Uri?, info: String? = null, screens: List<Uri> = emptyList(), manual: Boolean = false,
              description: String? = null) {
+        if (zoomed && shown != art) closeZoom()
         about.text = description.orEmpty()
         about.visibility = if (name == null || description.isNullOrEmpty()) GONE else VISIBLE
         showShots(if (name == null) emptyList() else screens)

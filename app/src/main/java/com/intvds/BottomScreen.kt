@@ -55,6 +55,10 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
         }
     }
 
+    /** A cover or screenshot is open full-screen in the library. */
+    val zoomed get() = info?.zoomed == true
+    fun closeZoom() { info?.closeZoom() }
+
     override fun onStop() {
         super.onStop()
         Controller.setKeypad(-1)

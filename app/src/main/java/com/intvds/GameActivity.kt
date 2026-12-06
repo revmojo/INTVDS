@@ -592,6 +592,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         manualView?.let { return it.handleKey(event) }
         if (menuOpen) return drawer.handleKey(event)
+        // A cover or screenshot open full-screen on the bottom screen: any button closes it.
+        if (!running && bottomScreen?.zoomed == true) {
+            if (event.action == KeyEvent.ACTION_UP) bottomScreen?.closeZoom()
+            return true
+        }
         if (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && library?.parent != null) {
             if (event.action == KeyEvent.ACTION_UP && selectedHasManual) openManual()
             return true
