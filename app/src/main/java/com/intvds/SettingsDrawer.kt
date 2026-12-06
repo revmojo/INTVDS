@@ -80,12 +80,6 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
             rows += row
             panel.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ROW_H).apply { bottomMargin = 10 })
         }
-        panel.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-        panel.addView(TextView(context).apply {
-            text = "A · Select    B or Back · Close"
-            textSize = 15f
-            setTextColor(MUTED)
-        })
         highlight()
 
         isOpen = true
