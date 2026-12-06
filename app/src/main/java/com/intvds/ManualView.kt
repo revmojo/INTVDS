@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
  * tap the left or right half to turn, the top-right corner to close.
  */
 class ManualView(context: Context, pdf: File, private val title: String, private val onClose: () -> Unit) :
-    FrameLayout(context) {
+    FrameLayout(context), Page {
 
     private val fd = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)
     private val renderer = PdfRenderer(fd)
@@ -109,7 +109,7 @@ class ManualView(context: Context, pdf: File, private val title: String, private
     fun next() { if (at + 1 < views.size) { at++; show() } }
     fun prev() { if (at > 0) { at--; show() } }
 
-    fun handleKey(event: KeyEvent): Boolean {
+    override fun handleKey(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.keyCode !in CLOSE_KEYS) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_DPAD_DOWN -> next()
@@ -124,7 +124,7 @@ class ManualView(context: Context, pdf: File, private val title: String, private
         return true
     }
 
-    fun close() {
+    override fun close() {
         if (closed) return
         closed = true
         worker.execute { synchronized(renderer) { renderer.close(); fd.close() } }

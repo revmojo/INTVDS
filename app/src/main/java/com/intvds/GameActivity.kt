@@ -49,7 +49,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     /** Whether the selected game has a manual to show. */
     val selectedDescription get() = selectedEntry?.let { scrapedInfo[it.name]?.description }
     val selectedHasManual get() = selectedEntry?.let { scrapedInfo[it.name]?.manual } != null
-    private var manualView: ManualView? = null
+    private var manualView: Page? = null   // a manual or the About page
     val manualOpen get() = manualView != null
     private var keypadDisplayId = -1
     private var bottomScreen: BottomScreen? = null
@@ -493,6 +493,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             toast("Picture: ${pictureMode.label}")
         }
         items += SettingsDrawer.Item("Folders") { closeGame(toLibrary = false); showSetup() }
+        items += SettingsDrawer.Item("About & licences") { showAbout() }
         items += SettingsDrawer.Item("Quit INTVDS") { quit() }
         drawer.open(
             "INTVDS",
@@ -571,8 +572,16 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 
+    private fun showAbout() {
+        val root = screenRoot ?: return
+        drawer.dismissNow()
+        val view = AboutView(this) { closeManual() }
+        manualView = view
+        root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+
     private fun closeManual() {
-        manualView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        (manualView as? View)?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         manualView = null
         menuClosed()
     }

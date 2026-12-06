@@ -38,6 +38,9 @@ android {
         }
     }
 
+    // Licence texts and third-party notices, shown on the About page.
+    sourceSets["main"].assets.srcDir(rootProject.file("licenses"))
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")

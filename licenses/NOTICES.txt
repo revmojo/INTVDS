@@ -1,0 +1,91 @@
+INTVDS: third-party notices
+===========================
+
+INTVDS is free software, licensed under the GNU General Public License,
+version 2 or (at your option) any later version. See GPL-2.0.txt.
+Copyright (C) 2026 the INTVDS authors.
+This program comes with ABSOLUTELY NO WARRANTY.
+
+The app is built from, and the APK contains, the following third-party code.
+
+FreeIntv (the Intellivision emulator core)
+------------------------------------------
+Copyright (c) 2017-2018 David Richardson [Recompile], and FreeIntv contributors.
+License: GNU General Public License, version 2 or later (see GPL-2.0.txt).
+Source: https://github.com/libretro/FreeIntv (the commit in core/FREEINTV_COMMIT,
+with the INTVDS patches in core/patches/ applied).
+
+libretro-common (file, string, encoding and stream helpers used by FreeIntv)
+--------------------------------------------------------------------------
+Copyright (C) 2010-2020 The RetroArch team.
+License: MIT, as follows:
+
+Permission is hereby granted, free of charge,
+to any person obtaining a copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+stb_image (image loader used by FreeIntv)
+-----------------------------------------
+By Sean Barrett. Available under the MIT license or as public domain; used
+here under the MIT license:
+
+ALTERNATIVE A - MIT License
+Copyright (c) 2017 Sean Barrett
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Kotlin standard library
+-----------------------
+Copyright JetBrains s.r.o. and Kotlin Programming Language contributors.
+License: Apache License, Version 2.0 (see Apache-2.0.txt).
+
+Not included in the app
+-----------------------
+- No BIOS, game, overlay, box art or manual files are included. The user
+  supplies their own.
+- The source repository has FreeIntv's copy of 4-Tris by Joe Zbiciak
+  (GPL version 2, third_party/FreeIntv/open-content/4-Tris), which was used only
+  to test the core. It is not in the app.
+- The Gradle wrapper (gradle/wrapper) is a build tool under the Apache License 2.0
+  and is not in the app.
+
+Online sources the app reads (downloaded on the user's device when they choose
+to scrape; nothing from them is included in the app)
+------------------------------------------------------------------------------
+- libretro-database (game names and info): https://github.com/libretro/libretro-database,
+  licensed CC BY-SA 4.0.
+- libretro-thumbnails (box art, title screens and screenshots):
+  https://github.com/libretro-thumbnails/Mattel_-_Intellivision
+- Internet Archive, Intellivision manuals collection: https://archive.org
+- ScreenScraper (optional, with the user's own account): https://www.screenscraper.fr
+Images, manuals and game descriptions from these sources belong to their
+respective owners.
+
+Trademarks
+----------
+Intellivision is a trademark of its owner. INTVDS is not affiliated with or
+endorsed by Intellivision Entertainment, Mattel or any game publisher.
