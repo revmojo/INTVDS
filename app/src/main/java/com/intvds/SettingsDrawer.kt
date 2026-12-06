@@ -35,6 +35,14 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
         setPadding(36, 48, 36, 36)
         isClickable = true   // touches on the panel don't fall through to the scrim
         elevation = 24f
+        // Rounded top-right and bottom-right corners (the outline runs past the left edge so
+        // those corners stay square); the shadow follows the same shape.
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(-CORNER, 0, view.width, view.height, CORNER.toFloat())
+            }
+        }
+        clipToOutline = true
     }
     private val rows = ArrayList<TextView>()
     private var items: List<Item> = emptyList()
@@ -78,7 +86,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
                 setOnClickListener { pick(i) }
             }
             rows += row
-            panel.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ROW_H).apply { bottomMargin = 10 })
+            panel.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ROW_H).apply { bottomMargin = 6 })
         }
         highlight()
 
@@ -149,7 +157,8 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
 
     companion object {
         private const val PANEL_W = 560   // px on the 1920x1080 top screen
-        private const val ROW_H = 96
+        private const val ROW_H = 80
+        private const val CORNER = 36
         private const val ANIM_MS = 180L
         private val PANEL = Color.rgb(0x26, 0x1A, 0x11)
         private val SELECTED = Color.rgb(0x3A, 0x26, 0x16)
