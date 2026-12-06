@@ -156,11 +156,7 @@ class LibraryView(
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(d(24), d(22), d(48), d(22))
-                background = GradientDrawable().apply {
-                    cornerRadius = 12f
-                    setColor(if (on) TILE else Color.TRANSPARENT)
-                    setStroke(if (on) 4 else 0, GOLD)
-                }
+                background = ShineRing(12f, 4f, horizontal = true, fill = TILE).also { it.on = on }
                 addView(ModeIcon(context, m), LayoutParams(d(60), d(60)))
                 addView(TextView(context).apply {
                     text = m.label
@@ -370,9 +366,9 @@ class LibraryView(
         }
     }
 
-    /** One game in the text list: its name, with a gold ring when highlighted. */
+    /** One game in the text list: its name, with a shining gold ring when highlighted. */
     private inner class Row(context: Context) : TextView(context), Item {
-        private val bg = GradientDrawable().apply { cornerRadius = 12f }
+        private val bg = ShineRing(12f, 5f, horizontal = true, fill = TILE)
         init {
             textSize = 22f
             maxLines = 1
@@ -384,8 +380,7 @@ class LibraryView(
         }
         fun bind(name: String) { text = name }
         override fun setHighlighted(on: Boolean, animate: Boolean) {
-            bg.setColor(if (on) TILE else Color.TRANSPARENT)
-            bg.setStroke(if (on) 5 else 0, GOLD)
+            bg.on = on
             setTextColor(if (on) CREAM else MUTED)
         }
     }

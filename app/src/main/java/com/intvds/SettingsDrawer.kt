@@ -159,10 +159,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
 
     private fun highlight() {
         rows.forEachIndexed { i, row ->
-            row.background = GradientDrawable().apply {
-                cornerRadius = 14f
-                if (i == index) { setColor(SELECTED); setStroke(5, GOLD) } else setColor(Color.TRANSPARENT)
-            }
+            row.background = ShineRing(14f, 5f, horizontal = true, fill = SELECTED).also { it.on = i == index }
         }
     }
 

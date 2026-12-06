@@ -265,7 +265,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         bottomScreen?.refresh()
     }
 
-    /** A setup button: gold when it's the main action, outlined otherwise; a gold ring when focused. */
+    /** A setup button: gold when it's the main action, outlined otherwise; a shining ring when focused. */
     private fun wizButton(text: String, primary: Boolean, onClick: () -> Unit) = TextView(this).apply {
         this.text = text
         textSize = 20f
@@ -275,14 +275,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         gravity = Gravity.CENTER
         setPadding(d(44), d(22), d(44), d(22))
         setTextColor(if (primary) Color.rgb(0x2A, 0x1B, 0x10) else Color.rgb(0xF1, 0xE7, 0xD6))
-        fun bg(focused: Boolean) = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = d(16).toFloat()
-            setColor(if (primary) GOLD else Color.argb(120, 0, 0, 0))
-            setStroke(if (focused) 6 else 2, if (focused) Color.rgb(0xF1, 0xE7, 0xD6) else GOLD)
-        }
+        val fill = if (primary) GOLD else Color.argb(120, 0, 0, 0)
         background = android.graphics.drawable.StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), bg(true))
-            addState(intArrayOf(), bg(false))
+            addState(intArrayOf(android.R.attr.state_focused),
+                ShineRing(d(16).toFloat(), 6f, horizontal = true, fill = fill).also { it.on = true })
+            addState(intArrayOf(), android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = d(16).toFloat(); setColor(fill); setStroke(2, GOLD)
+            })
         }
         setOnClickListener { onClick() }
     }

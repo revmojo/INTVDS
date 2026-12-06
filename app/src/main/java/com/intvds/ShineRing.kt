@@ -17,32 +17,55 @@ import android.graphics.drawable.Drawable
 object Shine {
     val GOLD = Color.rgb(0xD9, 0xB4, 0x5A)
 
-    /** A shader for a ring around [r]. */
-    fun shader(r: RectF): Shader = LinearGradient(
+    /**
+     * A shader for a ring around [r]. Normally the shine runs top to bottom; [horizontal] runs it
+     * left to right instead, for wide rows and buttons. Either way it is tilted a little.
+     */
+    fun shader(r: RectF, horizontal: Boolean = false): Shader = if (horizontal) LinearGradient(
+        r.left, r.centerY() - r.height() * 0.6f, r.right, r.centerY() + r.height() * 0.6f,
+        intArrayOf(GOLD, GOLD, Color.WHITE, GOLD, GOLD), floatArrayOf(0f, 0.12f, 0.5f, 0.88f, 1f),
+        Shader.TileMode.CLAMP
+    ) else LinearGradient(
         r.left + r.width() * 0.3f, r.top, r.left + r.width() * 0.7f, r.bottom,
         intArrayOf(GOLD, GOLD, Color.WHITE, GOLD, GOLD), floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f),
         Shader.TileMode.CLAMP
     )
 }
 
-/** [Shine] as a drawable: a rounded ring of [width] pixels inside its bounds, or nothing when off. */
-class ShineRing(private val corner: Float, private val width: Float) : Drawable() {
+/**
+ * [Shine] as a drawable: a rounded ring of [width] pixels inside its bounds, filled with [fill],
+ * or (when not [on]) just [offFill].
+ */
+class ShineRing(
+    private val corner: Float,
+    private val width: Float,
+    private val horizontal: Boolean = false,
+    fill: Int = Color.TRANSPARENT,
+    offFill: Int = Color.TRANSPARENT,
+) : Drawable() {
     var on = false
         set(v) { if (field != v) { field = v; invalidateSelf() } }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = width }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
+    private val offPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = offFill }
     private val r = RectF()
+    private val outer = RectF()
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
+        outer.set(bounds)
         r.set(bounds); r.inset(width / 2, width / 2)
-        paint.shader = Shine.shader(r)
+        paint.shader = Shine.shader(r, horizontal)
     }
 
     override fun draw(canvas: Canvas) {
+        val fp = if (on) fillPaint else offPaint
+        if (fp.alpha > 0) canvas.drawRoundRect(outer, corner, corner, fp)
         if (on) canvas.drawRoundRect(r, corner - width / 2, corner - width / 2, paint)
     }
 
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun onStateChange(state: IntArray): Boolean = false
     override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
