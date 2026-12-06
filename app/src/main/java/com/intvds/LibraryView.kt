@@ -128,12 +128,20 @@ class LibraryView(
     private fun showViewMenu(anchor: View) {
         val list = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(14, 14, 14, 14)
+            setPadding(20, 20, 20, 20)
+            minimumWidth = 420
+            // Rounded corners; the shadow follows them.
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
             // No intrinsic size, so the wood fills the menu instead of sizing it.
             background = object : android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()) {
                 override fun getIntrinsicWidth() = -1
                 override fun getIntrinsicHeight() = -1
             }.apply { isFilterBitmap = true }
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, 28f)
+            }
         }
         val popup = android.widget.PopupWindow(list, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, true).apply {
             elevation = 24f
@@ -144,18 +152,18 @@ class LibraryView(
             list.addView(LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(20, 14, 36, 14)
+                setPadding(24, 22, 48, 22)
                 background = GradientDrawable().apply {
                     cornerRadius = 12f
                     setColor(if (on) TILE else Color.TRANSPARENT)
                     setStroke(if (on) 4 else 0, GOLD)
                 }
-                addView(ModeIcon(context, m), LayoutParams(48, 48))
+                addView(ModeIcon(context, m), LayoutParams(60, 60))
                 addView(TextView(context).apply {
                     text = m.label
-                    textSize = 20f
+                    textSize = 24f
                     setTextColor(if (on) CREAM else MUTED)
-                    setPadding(24, 0, 0, 0)
+                    setPadding(30, 0, 0, 0)
                 })
                 setOnClickListener { popup.dismiss(); if (!on) onMode(m) }
             }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = 4 })
@@ -163,6 +171,10 @@ class LibraryView(
         // Shown unfocusable first so it doesn't bring back the system bars, then made focusable
         // (for Back and the d-pad) once its window has the bars hidden too.
         popup.isFocusable = false
+        // Measured first so it lines up with the button's right edge.
+        list.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        popup.width = list.measuredWidth
+        popup.height = list.measuredHeight
         popup.showAsDropDown(anchor, 0, 12, Gravity.END)
         list.windowInsetsController?.let {
             it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
