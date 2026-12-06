@@ -65,9 +65,10 @@ Controller overlays (optional): Folders › Overlays folder. Pick the folder wit
 images (one card per game, named like the game, e.g. "Astrosmash.png"; a folder holding an
 unzipped overlay pack also works). INTVDS never ships overlays. When a game starts, its card
 fills the middle of the bottom screen and the 12 keys become touch areas over the spots printed
-on it (a pressed key lights up). Names match loosely, as for box art. Games with several cards
+on it (a pressed key lights up). The card is cropped to its control area (no title strip or
+rounded bottom) so the keys come out bigger. Names match loosely, as for box art. Games with several cards
 ("Microsurgeon [Left]" / "[Right]") show the card for the current player (P1 = Left, P2 =
-Right); tapping the card's title switches cards. Without an overlay, the plain keypad shows.
+Right); the Card button under P1 switches cards. Without an overlay, the plain keypad shows.
 
 ScreenScraper (optional): Folders › ScreenScraper account › Set up… takes a screenscraper.fr
 username and password (kept in app storage on the device only; Check tests them). When set,

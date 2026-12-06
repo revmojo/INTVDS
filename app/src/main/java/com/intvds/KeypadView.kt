@@ -18,18 +18,26 @@ import android.view.View
  *
  * With a controller overlay for the game, the card is drawn in the middle at full height and
  * the keys become touch areas over the spots printed on it (pressed ones light up). A game
- * with several cards (e.g. [Left] and [Right]) shows the one for the current player; tapping
- * the card's title strip steps through them.
+ * with several cards (e.g. [Left] and [Right]) shows the one for the current player; the
+ * Card button under the player switch steps through them.
  * The real controller can only report one key at a time: with several fingers down, the most
  * recently pressed key wins, and lifting it falls back to a key that is still held.
  */
 class KeypadView(context: Context) : View(context) {
+
+    private companion object {
+        /** The part of an overlay card that's shown: below the title strip, above the rounded bottom. */
+        const val CROP_TOP = 0.25f
+        const val CROP_BOTTOM = 0.92f
+    }
 
     private val labels = arrayOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "CLEAR", "0", "ENTER")
 
     private val keyRects = Array(12) { RectF() }
     private val hitRects = Array(12) { RectF() }
     private val cardRect = RectF()
+    private val cardSrc = android.graphics.Rect()
+    private val cardSwitchRect = RectF()
 
     private var overlays: List<Overlays.Overlay> = emptyList()
     private var overlayIndex = 0
@@ -129,50 +137,56 @@ class KeypadView(context: Context) : View(context) {
     }
 
     /**
-     * The card at full height in the middle. Key spots on the cards (all drawn on the same
-     * template) are centred at 23%, 50% and 77% across and 34.8%, 52.2%, 69.7% and 86.2% down.
+     * The card at full height in the middle, cropped to its control area: the title strip at
+     * the top and the rounded bottom are cut off so the keys come out bigger. Key spots on the
+     * cards (all drawn on the same template) are centred at 23%, 50% and 77% across and 34.8%,
+     * 52.2%, 69.7% and 86.2% down the whole card.
      */
     private fun layoutOverlay(w: Int, h: Int, card: Bitmap) {
         val ch = h.toFloat()
-        val cw = ch * card.width / card.height
+        val span = CROP_BOTTOM - CROP_TOP
+        val cw = ch * card.width / (card.height * span)
+        cardSrc.set(0, (card.height * CROP_TOP).toInt(), card.width, (card.height * CROP_BOTTOM).toInt())
         cardRect.set((w - cw) / 2f, 0f, (w + cw) / 2f, ch)
         val cols = floatArrayOf(0.23f, 0.5f, 0.77f)
         val rows = floatArrayOf(0.348f, 0.522f, 0.697f, 0.862f)
+        fun down(f: Float) = cardRect.top + (f - CROP_TOP) / span * ch
         val stepX = 0.27f * cw
-        val stepY = 0.177f * ch
+        val stepY = 0.177f / span * ch
         for (i in 0 until 12) {
             val x = cardRect.left + cols[i % 3] * cw
-            val y = cardRect.top + rows[i / 3] * ch
-            // Touch areas fill the grid with no gaps; the press highlight is the key spot.
-            hitRects[i].set(x - stepX / 2, y - stepY / 2, x + stepX / 2, y + minOf(stepY / 2, ch - y))
-            keyRects[i].set(x - 0.125f * cw, y - 0.08f * ch, x + 0.125f * cw, y + 0.08f * ch)
+            val y = down(rows[i / 3])
+            // Touch areas fill the grid with no gaps (the top and bottom rows reach the card's
+            // edges); the press highlight is the key spot.
+            val top = if (i < 3) cardRect.top else y - stepY / 2
+            val bottom = if (i >= 9) cardRect.bottom else y + stepY / 2
+            hitRects[i].set(x - stepX / 2, top, x + stepX / 2, bottom)
+            keyRects[i].set(x - 0.125f * cw, y - 0.08f / span * ch, x + 0.125f * cw, y + 0.08f / span * ch)
         }
         val side = cardRect.left
-        val bw = side * 0.8f
-        val bh = minOf(h * 0.24f, bw * 1.1f)
+        val bw = side * 0.84f
+        val bh = minOf(h * 0.22f, bw * 1.1f)
         playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
         pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)
-        text.textSize = bh * 0.3f
-        small.textSize = bh * 0.15f
-        tiny.textSize = bh * 0.1f
+        val gap = bh * 0.25f
+        cardSwitchRect.set(playerRect.left, playerRect.bottom + gap, playerRect.right, playerRect.bottom + gap + bh * 0.7f)
+        text.textSize = bw * 0.34f
+        small.textSize = bw * 0.17f
+        tiny.textSize = bw * 0.13f
     }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(bg)
         val card = overlayBitmap
         if (card != null) {
-            canvas.drawBitmap(card, null, cardRect, bitmapPaint)
+            canvas.drawBitmap(card, cardSrc, cardRect, bitmapPaint)
             if (activeKey >= 0) {
                 val r = keyRects[activeKey]
                 canvas.drawRoundRect(r, 30f, 30f, pressGlow)
                 canvas.drawRoundRect(r, 30f, 30f, pressRing)
             }
-            if (overlays.size > 1) {
-                // Which card is showing, under the player switch.
-                val y = playerRect.bottom + tiny.textSize * 2.5f
-                canvas.drawText("Card ${overlayIndex + 1} of ${overlays.size}", playerRect.centerX(), y, tiny)
-                canvas.drawText("tap its title to switch", playerRect.centerX(), y + tiny.textSize * 1.4f, tiny)
-            }
+            // Games with several cards: which one is showing; tap to switch.
+            if (overlays.size > 1) drawButton(canvas, cardSwitchRect, "CARD ${overlayIndex + 1}/${overlays.size}", "", false)
             drawButton(canvas, playerRect, "P${Controller.player + 1}", "switch", false)
             drawButton(canvas, pauseRect, "PAUSE", "", pausePointer >= 0)
             return
@@ -213,8 +227,7 @@ class KeypadView(context: Context) : View(context) {
                         Controller.setPlayer(1 - Controller.player)
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     }
-                    overlayBitmap != null && overlays.size > 1 && cardRect.contains(x, y) &&
-                        y < cardRect.top + cardRect.height() * 0.25f -> {
+                    overlayBitmap != null && overlays.size > 1 && cardSwitchRect.contains(x, y) -> {
                         overlayIndex = (overlayIndex + 1) % overlays.size
                         loadOverlay()
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
