@@ -49,12 +49,6 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true }
     }
     private var shownShots: List<Uri> = emptyList()
-    private val hint = TextView(context).apply {
-        textSize = 22f
-        setTextColor(Color.rgb(0xD9, 0xB4, 0x5A))
-        setPadding(0, 48, 0, 0)
-        text = "A  or tap here  ·  Play\nBack  ·  Menu"
-    }
     private var shown: Uri? = null
 
     init {
@@ -66,7 +60,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         val col = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(60, 0, 0, 0)
-            addView(title); addView(sub); addView(details); addView(about); addView(shots); addView(hint)
+            addView(title); addView(sub); addView(details); addView(about); addView(shots)
             shotViews.forEachIndexed { i, v ->
                 shots.addView(v, LayoutParams(0, 190, 1f).apply { if (i == 0) marginEnd = 16 })
             }
@@ -97,7 +91,6 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
              description: String? = null) {
         about.text = description.orEmpty()
         about.visibility = if (name == null || description.isNullOrEmpty()) GONE else VISIBLE
-        hint.text = "A  or tap here  ·  Play\n" + (if (manual) "Y  ·  Manual\n" else "") + "Back  ·  Menu"
         showShots(if (name == null) emptyList() else screens)
         details.text = info.orEmpty()
         details.visibility = if (info.isNullOrEmpty()) GONE else VISIBLE
