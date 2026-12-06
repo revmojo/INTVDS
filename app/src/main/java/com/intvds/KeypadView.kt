@@ -29,6 +29,8 @@ class KeypadView(context: Context) : View(context) {
         /** The part of an overlay card that's shown: below the title strip, above the rounded bottom. */
         const val CROP_TOP = 0.25f
         const val CROP_BOTTOM = 0.92f
+        /** Corner radius of the shown card, as a fraction of its width. */
+        const val CARD_CORNER = 0.045f
         /** Walnut tone shown until the woodgrain is ready. */
         val WOOD = android.graphics.Color.rgb(0x2A, 0x1B, 0x10)
     }
@@ -75,6 +77,9 @@ class KeypadView(context: Context) : View(context) {
         setShadowLayer(30f, 0f, 6f, Color.argb(70, 0, 0, 0))
     }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private var cardShader: android.graphics.BitmapShader? = null
+    private var cardShaderFor: Bitmap? = null
+    private val cardMatrix = android.graphics.Matrix()
     private val tiny = Paint(small).apply { alpha = 170 }
 
     init {
@@ -200,8 +205,18 @@ class KeypadView(context: Context) : View(context) {
             }
             // A soft shadow round the card so it seems to sit on the background.
             cardShadow.color = WOOD
-            canvas.drawRect(cardRect, cardShadow)
-            canvas.drawBitmap(card, cardSrc, cardRect, bitmapPaint)
+            // Rounded corners, drawn as a mask over the card (the image file is untouched).
+            val radius = cardRect.width() * CARD_CORNER
+            canvas.drawRoundRect(cardRect, radius, radius, cardShadow)
+            if (cardShaderFor !== card) {
+                cardShaderFor = card
+                cardShader = android.graphics.BitmapShader(card, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+            }
+            cardMatrix.setRectToRect(android.graphics.RectF(cardSrc), cardRect, android.graphics.Matrix.ScaleToFit.FILL)
+            cardShader?.setLocalMatrix(cardMatrix)
+            bitmapPaint.shader = cardShader
+            canvas.drawRoundRect(cardRect, radius, radius, bitmapPaint)
+            bitmapPaint.shader = null
             if (activeKey >= 0) {
                 val r = keyRects[activeKey]
                 canvas.drawRoundRect(r, 30f, 30f, pressGlow)
