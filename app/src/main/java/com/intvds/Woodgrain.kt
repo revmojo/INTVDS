@@ -9,13 +9,20 @@ import kotlin.math.floor
  * sideways like the wood strip on a 1980 console. Kept low in contrast so text stays easy to read.
  */
 object Woodgrain {
-    private var cached: Bitmap? = null
+    private val cached = HashMap<Long, Bitmap>()
 
-    /** Drawn at the menu panel's size (560x1080 on the Thor's top screen). */
-    @Synchronized fun bitmap(): Bitmap = cached ?: make(560, 1080).also { cached = it }
+    /** The menu panel's size on the Thor's top screen. */
+    const val MENU_W = 560
+    const val MENU_H = 1080
 
-    /** Builds it in the background at startup, so the first menu opens without a pause. */
-    fun warmUp() { Thread { bitmap() }.start() }
+    /** A board of the given size (made once per size, then reused). */
+    @Synchronized fun bitmap(w: Int = MENU_W, h: Int = MENU_H): Bitmap =
+        cached.getOrPut(w.toLong() shl 32 or h.toLong()) { make(w, h) }
+
+    /** Builds one in the background, so it's ready when first shown. */
+    fun warmUp(w: Int = MENU_W, h: Int = MENU_H, then: (Bitmap) -> Unit = {}) {
+        Thread { then(bitmap(w, h)) }.start()
+    }
 
     /**
      * Models a flat-sawn walnut board: a slice through a log whose growth rings are cylinders
