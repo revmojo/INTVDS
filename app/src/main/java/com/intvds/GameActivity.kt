@@ -77,6 +77,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             val bios = folders.prepareBios()
             if (bios != null) { currentGame = File(fromIntent).nameWithoutExtension; currentOverlays = emptyList(); start(bios, File(fromIntent)); return }
         }
+        if (intent.getBooleanExtra(EXTRA_SETUP, false)) { showWizard(0); return }   // adb: the setup steps
         showHome()
     }
 
@@ -84,11 +85,198 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     /** First launch (or a folder went missing): set up folders. Otherwise: pick a game. */
     private fun showHome() {
-        if (folders.biosReady() && folders.get(Folders.Kind.ROMS) != null) showLibrary() else showSetup()
+        if (folders.biosReady() && folders.get(Folders.Kind.ROMS) != null) showLibrary() else showWizard(0)
     }
+
+    // ---------- first-launch setup, one step at a time ----------
+
+    /** The setup step on screen, or -1 when the step-by-step setup isn't showing. */
+    private var wizardStep = -1
+
+    /** After a folder pick or the ScreenScraper dialog: back to whichever setup screen was up. */
+    private fun refreshSetup() { if (wizardStep >= 0) showWizard(wizardStep) else showSetup() }
+
+    private class Step(
+        val title: String,
+        val body: String,
+        val optional: Boolean,
+        val kind: Folders.Kind? = null,
+        val req: Int = 0,
+    )
+
+    private val steps = listOf(
+        Step("Welcome to INTVDS", "Intellivision on both screens: the game on top, the keypad (and the game's " +
+            "overlay, if you have one) on the bottom.\n\nINTVDS doesn't come with the console's BIOS or any games. " +
+            "The next few steps point it at the folders on this device where yours are. Only the first two are needed; " +
+            "you can change any of them later under Back › Folders.", optional = false),
+        Step("BIOS", "Choose the folder that holds the Intellivision BIOS files exec.bin and grom.bin.",
+            optional = false, kind = Folders.Kind.BIOS, req = REQ_BIOS),
+        Step("Games", "Choose the folder with your games (.int, .bin, .rom or .zip files).",
+            optional = false, kind = Folders.Kind.ROMS, req = REQ_ROMS),
+        Step("Box art", "Optional. A folder of cover images named like the games. Without one, games show as " +
+            "title tiles; you can also download covers later with Back › Scrape art & info.",
+            optional = true, kind = Folders.Kind.ART, req = REQ_ART),
+        Step("Overlays", "Optional. A folder of controller overlay images, one per game, named like the game. " +
+            "The game's overlay then shows on the bottom screen while you play.",
+            optional = true, kind = Folders.Kind.OVERLAYS, req = REQ_OVERLAYS),
+        Step("Save states", "Optional. Where saved states go, e.g. RetroArch's states folder. Without one they " +
+            "stay inside INTVDS.", optional = true, kind = Folders.Kind.STATES, req = REQ_STATES),
+        Step("ScreenScraper", "Optional. With a free screenscraper.fr account, scraping also fetches game " +
+            "descriptions and art or manuals libretro doesn't have.", optional = true),
+        Step("All set", "", optional = false),
+    )
+
+    /** Status line for a step, and whether it is satisfied (shown in gold). */
+    private fun stepStatus(i: Int): Pair<String, Boolean> {
+        val st = steps[i]
+        val uri = st.kind?.let { folders.get(it) }
+        return when (st.kind) {
+            Folders.Kind.BIOS -> when {
+                uri == null -> "Not chosen yet" to false
+                folders.biosReady() -> "${folders.label(uri)}  ✓ exec.bin and grom.bin found" to true
+                else -> "${folders.label(uri)}  ✗ exec.bin and grom.bin aren't both here" to false
+            }
+            Folders.Kind.ROMS -> {
+                val n = if (uri == null) 0 else folders.roms().size
+                when {
+                    uri == null -> "Not chosen yet" to false
+                    n == 0 -> "${folders.label(uri)}  ✗ no games found here" to false
+                    else -> "${folders.label(uri)}  ✓ $n game${if (n == 1) "" else "s"}" to true
+                }
+            }
+            Folders.Kind.ART -> if (uri == null) "Not chosen" to false else folders.art().size.let { "${folders.label(uri)}  ✓ $it image${if (it == 1) "" else "s"}" to (it > 0) }
+            Folders.Kind.OVERLAYS -> if (uri == null) "Not chosen" to false else folders.overlays().size.let { "${folders.label(uri)}  ✓ $it overlay${if (it == 1) "" else "s"}" to (it > 0) }
+            Folders.Kind.STATES -> if (uri == null) "Not chosen" to false else "${folders.label(uri)}  ✓" to true
+            else -> if (i == 6) {
+                val ss = ScreenScraper.account(this)
+                if (ss != null) "Account: ${ss.user}  ✓" to true else "Not set up" to false
+            } else "" to false
+        }
+    }
+
+    private fun showWizard(step: Int) {
+        library = null
+        wizardStep = step.coerceIn(0, steps.size - 1)
+        val i = wizardStep
+        val st = steps[i]
+        val last = i == steps.size - 1
+        val (status, ok) = stepStatus(i)
+        val canGo = when (st.kind) {
+            Folders.Kind.BIOS -> ok
+            Folders.Kind.ROMS -> ok
+            else -> true
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(72, 56, 72, 56)
+            minimumHeight = 700   // the same size on every step, so it doesn't jump about
+            background = object : android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()) {
+                override fun getIntrinsicWidth() = -1
+                override fun getIntrinsicHeight() = -1
+            }.apply { isFilterBitmap = true }
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, 32f)
+            }
+            clipToOutline = true
+            elevation = 24f
+        }
+        // Progress: one dot per step, the current one gold.
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            for (d in steps.indices) addView(View(context).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(if (d == i) GOLD else if (d < i) Color.rgb(0x8A, 0x72, 0x45) else Color.rgb(0x4A, 0x36, 0x24))
+                }
+            }, LinearLayout.LayoutParams(18, 18).apply { marginEnd = 14 })
+            addView(label(if (i in 1 until steps.size - 1) "Step $i of ${steps.size - 2}" + if (st.optional) "  ·  optional" else "" else "", 16f, dim = true, center = false)
+                .apply { setPadding(16, 0, 0, 0) })
+        })
+        card.addView(label(st.title, 26f, center = false).apply {
+            typeface = HeaderFont.get(this@GameActivity); setPadding(0, 36, 0, 20)
+        })
+        val body = if (last) {
+            val (romsText, _) = stepStatus(2)
+            "INTVDS is ready: ${romsText.substringAfter("✓ ", romsText)} found." +
+                "\n\nIn the library, the d-pad or a tap moves between games and A (or tapping the highlighted one) plays. " +
+                "Back opens the menu: scrape art & info, change the view, the CRT filter, folders and more."
+        } else st.body
+        card.addView(label(body, 19f, center = false).apply { setLineSpacing(0f, 1.15f) })
+
+        var firstFocus: View? = null
+        if (st.kind != null || i == 6) {
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 36, 0, 0)
+                val choose = wizButton(if (i == 6) "Set up account…" else if (st.kind?.let { folders.get(it) } != null) "Change folder…" else "Choose folder…", primary = !ok) {
+                    if (i == 6) screenScraperDialog() else pick(st.kind!!, st.req)
+                }
+                addView(choose)
+                addView(label(status, 18f, dim = !ok, center = false).apply {
+                    if (ok) setTextColor(GOLD); setPadding(32, 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                if (!ok) firstFocus = choose
+            })
+        }
+
+        card.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        // Back · (Skip) · Next
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 48, 0, 0)
+        }
+        if (i > 0) nav.addView(wizButton("Back", primary = false) { showWizard(i - 1) })
+        nav.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        if (st.optional && !ok) nav.addView(wizButton("Skip", primary = false) { showWizard(i + 1) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = 24 })
+        val next = wizButton(when { last -> "Open the library"; i == 0 -> "Get started"; else -> "Next" }, primary = true) {
+            if (last) { wizardStep = -1; showLibrary() } else showWizard(i + 1)
+        }.apply { isEnabled = canGo; alpha = if (canGo) 1f else 0.4f }
+        nav.addView(next)
+        card.addView(nav, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(BG)
+            addView(card, FrameLayout.LayoutParams(1240, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        hideSystemBars()
+        setContentView(root)
+        wizardStep = i   // setContentView paths may reset it
+        (if (canGo && firstFocus == null) next else firstFocus ?: next).requestFocus()
+        bottomScreen?.refresh()
+    }
+
+    /** A setup button: gold when it's the main action, outlined otherwise; a gold ring when focused. */
+    private fun wizButton(text: String, primary: Boolean, onClick: () -> Unit) = TextView(this).apply {
+        this.text = text
+        textSize = 20f
+        isFocusable = true
+        isClickable = true
+        defaultFocusHighlightEnabled = false
+        gravity = Gravity.CENTER
+        setPadding(44, 22, 44, 22)
+        setTextColor(if (primary) Color.rgb(0x2A, 0x1B, 0x10) else Color.rgb(0xF1, 0xE7, 0xD6))
+        fun bg(focused: Boolean) = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 16f
+            setColor(if (primary) GOLD else Color.argb(120, 0, 0, 0))
+            setStroke(if (focused) 6 else 2, if (focused) Color.rgb(0xF1, 0xE7, 0xD6) else GOLD)
+        }
+        background = android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), bg(true))
+            addState(intArrayOf(), bg(false))
+        }
+        setOnClickListener { onClick() }
+    }
+
 
     private fun showSetup() {
         library = null
+        wizardStep = -1
         val bios = folders.get(Folders.Kind.BIOS)
         val roms = folders.get(Folders.Kind.ROMS)
         val biosOk = folders.biosReady()
@@ -230,9 +418,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val dialog = AlertDialog.Builder(this)
             .setTitle("ScreenScraper account")
             .setView(scroll)
-            .setPositiveButton("Save") { _, _ -> save(); if (!running) showSetup() }
+            .setPositiveButton("Save") { _, _ -> save(); if (!running) refreshSetup() }
             .setNeutralButton("Check", null)
-            .setNegativeButton("Remove") { _, _ -> ScreenScraper.save(this, "", "", "", ""); if (!running) showSetup() }
+            .setNegativeButton("Remove") { _, _ -> ScreenScraper.save(this, "", "", "", ""); if (!running) refreshSetup() }
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -287,7 +475,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                 else -> Folders.Kind.ROMS
             }, uri)
         }
-        if (!running) showSetup()
+        if (!running) refreshSetup()
     }
 
     private var library: LibraryView? = null
@@ -296,6 +484,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     /** Main screen: the game folder as box-art tiles. Lists folders off the UI thread. */
     private fun showLibrary() {
         library = null
+        wizardStep = -1
         hideSystemBars()
         setContentView(TextView(this).apply {
             text = "Loading library…"; textSize = 22f; gravity = Gravity.CENTER
@@ -661,6 +850,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             return true
         }
         // The handheld's Back button (and B outside a game) opens the settings menu.
+        // Step-by-step setup: B goes back a step.
+        if (!running && wizardStep > 0 && event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            if (event.action == KeyEvent.ACTION_UP) showWizard(wizardStep - 1)
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK || (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) toggleMenu()
             return true
@@ -717,6 +911,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         const val TAG = "INTVDS"
         /** Absolute ROM path, for testing: adb shell am start -n com.intvds/.GameActivity --es rom /path */
         const val EXTRA_ROM = "rom"
+        const val EXTRA_SETUP = "com.intvds.SETUP"
         private const val REQ_BIOS = 1
         private const val REQ_ROMS = 2
         private const val REQ_ART = 3

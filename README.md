@@ -19,10 +19,13 @@ screen the app shows a "dual-screen device required" notice.
     ./gradlew assembleDebug
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-On first launch the app asks for two folders with Android's folder picker: one holding
-`exec.bin` and `grom.bin`, and one holding games (`.int`, `.bin`, `.rom`, or `.zip` with a ROM
-inside; sub-folders aren't searched yet), plus an optional **box art folder**. Change them later
-with **Folders** in the library.
+On first launch a step-by-step setup walks through the folders, each picked with Android's folder
+picker: a welcome page, then the **BIOS** folder (`exec.bin` and `grom.bin`, checked) and the
+**games** folder (`.int`, `.bin`, `.rom`, or `.zip` with a ROM inside; sub-folders aren't searched
+yet; the game count is shown), both required, then optional **box art**, **overlays**, **save
+states** and a **ScreenScraper** account (each can be skipped), and a closing page. Back/Next move
+between steps (B also goes back). Change any of them later under Back › Folders. For testing,
+`adb shell am start -n com.intvds/.GameActivity --ez com.intvds.SETUP true` opens the steps again.
 
 The main screen is a **library**: every game as a box-art tile (a title tile when there's no art).
 Art is matched by file name; anything after `__` is ignored. The art folder can be a plain folder of
