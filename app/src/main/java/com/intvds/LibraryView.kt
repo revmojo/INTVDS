@@ -297,7 +297,7 @@ class LibraryView(
     /** One game: cover (or a title card) with the name underneath. */
     private inner class Tile(context: Context) : LinearLayout(context), Item {
         private val frame = FrameLayout(context)
-        private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        private val image = RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; radius = d(12).toFloat() }
         private val placeholder = TextView(context).apply {
             gravity = Gravity.CENTER
             textSize = 16f
@@ -314,13 +314,13 @@ class LibraryView(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(d(4), d(10), d(4), 0)
         }
-        private val ring = GradientDrawable().apply { cornerRadius = 14f; setColor(Color.TRANSPARENT) }
+        private val ring = GradientDrawable().apply { cornerRadius = d(18).toFloat(); setColor(Color.TRANSPARENT) }
         private var boundUri: Uri? = null
 
         init {
             orientation = VERTICAL
             clipChildren = false
-            frame.background = GradientDrawable().apply { cornerRadius = 14f; setColor(TILE) }
+            frame.background = GradientDrawable().apply { cornerRadius = d(18).toFloat(); setColor(TILE) }
             frame.foreground = ring
             frame.setPadding(d(6), d(6), d(6), d(6))
             frame.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
@@ -402,12 +402,13 @@ class LibraryView(
         private val coverH get() = (height * 0.74f).coerceAtLeast(1f)
         private val coverW get() = coverH * 498f / 680f
         private val step get() = coverW * 0.78f
-        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val shaderMatrix = android.graphics.Matrix()
         private val box = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = TILE }
         private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = GOLD; style = android.graphics.Paint.Style.STROKE; strokeWidth = 8f
         }
-        private val shade = android.graphics.Paint()
+        private val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         private val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = CREAM; textAlign = android.graphics.Paint.Align.CENTER; textSize = 40f
         }
@@ -462,15 +463,22 @@ class LibraryView(
                 val x = cx + d * step * (1f - 0.08f * ad).coerceAtLeast(0.6f)
                 rect.set(x - w / 2, cy - h / 2, x + w / 2, cy + h / 2)
                 val bmp = cover(i)
-                if (bmp != null) canvas.drawBitmap(bmp, null, rect, paint)
-                else {
-                    canvas.drawRoundRect(rect, 14f, 14f, box)
+                val r = d(16) * scale
+                if (bmp != null) {
+                    val sh = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+                    shaderMatrix.setRectToRect(android.graphics.RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat()), rect, android.graphics.Matrix.ScaleToFit.FILL)
+                    sh.setLocalMatrix(shaderMatrix)
+                    paint.shader = sh
+                    canvas.drawRoundRect(rect, r, r, paint)
+                    paint.shader = null
+                } else {
+                    canvas.drawRoundRect(rect, r, r, box)
                     namePaint.textSize = 26f * scale
                     drawWrapped(canvas, Folders.displayName(games[i]).substringBefore(" ("), rect, namePaint)
                 }
                 shade.color = Color.argb((ad.coerceAtMost(3f) * 60).toInt(), 0, 0, 0)
-                canvas.drawRect(rect, shade)
-                if (i == current && ad < 0.5f) canvas.drawRoundRect(rect, 10f, 10f, ring)
+                canvas.drawRoundRect(rect, r, r, shade)
+                if (i == current && ad < 0.5f) canvas.drawRoundRect(rect, r, r, ring)
             }
             val name = Folders.displayName(games[current]).substringBefore(" (")
             canvas.drawText(
