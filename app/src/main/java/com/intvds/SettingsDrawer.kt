@@ -26,7 +26,7 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
     var onClosed: () -> Unit = {}
 
     private val scrim = View(context).apply {
-        setBackgroundColor(Color.argb(150, 0, 0, 0))
+        setBackgroundColor(Color.argb(215, 0, 0, 0))   // dark over any picture, bright or not
         setOnClickListener { close() }
     }
     private val panel = LinearLayout(context).apply {
