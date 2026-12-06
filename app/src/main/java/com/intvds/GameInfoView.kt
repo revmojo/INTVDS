@@ -23,7 +23,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
 
     private val row = LinearLayout(context)
     private var zoomedUri: Uri? = null
-    private val zoomImage = RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; radius = k(16).toFloat() }
+    private val zoomImage = RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; radius = k(26).toFloat() }
     private val zoom = FrameLayout(context).apply {
         setBackgroundColor(Color.argb(235, 0x0B, 0x08, 0x05))
         visibility = GONE
@@ -35,7 +35,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
 
     private val cover = RoundedImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
-        radius = k(16).toFloat()
+        radius = k(26).toFloat()
     }
     private val title = FitTitle(context).apply {
         textSize = 27f
@@ -64,7 +64,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
         setPadding(0, k(28), 0, 0)
     }
     private val shotViews = List(2) {
-        RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; radius = k(10).toFloat() }
+        RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; radius = k(16).toFloat() }
     }
     private var shownShots: List<Uri> = emptyList()
     private var shown: Uri? = null

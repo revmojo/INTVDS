@@ -297,7 +297,7 @@ class LibraryView(
     /** One game: cover (or a title card) with the name underneath. */
     private inner class Tile(context: Context) : LinearLayout(context), Item {
         private val frame = FrameLayout(context)
-        private val image = RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; radius = d(12).toFloat() }
+        private val image = RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; radius = d(20).toFloat() }
         private val placeholder = TextView(context).apply {
             gravity = Gravity.CENTER
             textSize = 16f
@@ -314,13 +314,13 @@ class LibraryView(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(d(4), d(10), d(4), 0)
         }
-        private val ring = GradientDrawable().apply { cornerRadius = d(18).toFloat(); setColor(Color.TRANSPARENT) }
+        private val ring = GradientDrawable().apply { cornerRadius = d(26).toFloat(); setColor(Color.TRANSPARENT) }
         private var boundUri: Uri? = null
 
         init {
             orientation = VERTICAL
             clipChildren = false
-            frame.background = GradientDrawable().apply { cornerRadius = d(18).toFloat(); setColor(TILE) }
+            frame.background = GradientDrawable().apply { cornerRadius = d(26).toFloat(); setColor(TILE) }
             frame.foreground = ring
             frame.setPadding(d(6), d(6), d(6), d(6))
             frame.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
@@ -463,7 +463,7 @@ class LibraryView(
                 val x = cx + d * step * (1f - 0.08f * ad).coerceAtLeast(0.6f)
                 rect.set(x - w / 2, cy - h / 2, x + w / 2, cy + h / 2)
                 val bmp = cover(i)
-                val r = d(16) * scale
+                val r = d(26) * scale
                 if (bmp != null) {
                     val sh = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
                     shaderMatrix.setRectToRect(android.graphics.RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat()), rect, android.graphics.Matrix.ScaleToFit.FILL)
