@@ -44,7 +44,7 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
         if (game.inGame) {
             if (keypad == null) {
                 info = null
-                keypad = KeypadView(context).also { setContentView(it) }
+                keypad = KeypadView(context).also { setContentView(it); it.setOverlays(game.currentOverlays) }
             }
         } else {
             if (info == null) {

@@ -1,6 +1,8 @@
 package com.intvds
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -14,7 +16,10 @@ import android.view.View
  * Intellivision hand-controller keypad: a 3x4 grid (1-9, Clear, 0, Enter) in the middle,
  * a P1/P2 switch on the left and a Pause button on the right.
  *
- * Hit-testing uses the grid cells, so overlay art can later be laid over the grid (Milestone 3).
+ * With a controller overlay for the game, the card is drawn in the middle at full height and
+ * the keys become touch areas over the spots printed on it (pressed ones light up). A game
+ * with several cards (e.g. [Left] and [Right]) shows the one for the current player; tapping
+ * the card's title strip steps through them.
  * The real controller can only report one key at a time: with several fingers down, the most
  * recently pressed key wins, and lifting it falls back to a key that is still held.
  */
@@ -23,6 +28,14 @@ class KeypadView(context: Context) : View(context) {
     private val labels = arrayOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "CLEAR", "0", "ENTER")
 
     private val keyRects = Array(12) { RectF() }
+    private val hitRects = Array(12) { RectF() }
+    private val cardRect = RectF()
+
+    private var overlays: List<Overlays.Overlay> = emptyList()
+    private var overlayIndex = 0
+    private var overlayPlayer = -1
+    private var overlayBitmap: Bitmap? = null
+    private var overlayLoading: Overlays.Overlay? = null
     private val playerRect = RectF()
     private val pauseRect = RectF()
 
@@ -44,14 +57,53 @@ class KeypadView(context: Context) : View(context) {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     private val small = Paint(text).apply { typeface = Typeface.DEFAULT }
+    private val pressGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(110, 0xFF, 0xD8, 0x6A) }
+    private val pressRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = gold }
+    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val tiny = Paint(small).apply { alpha = 170 }
 
     init {
-        Controller.listener = { postInvalidate() }
+        Controller.listener = { post { if (overlays.size > 1 && Controller.player != overlayPlayer) pickForPlayer(); invalidate() } }
         isHapticFeedbackEnabled = true
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    /** The game's overlay cards (none: the plain keypad). Images load in the background. */
+    fun setOverlays(list: List<Overlays.Overlay>) {
+        overlays = list
+        overlayBitmap = null
+        overlayIndex = 0
+        pickForPlayer()
+        loadOverlay()
+    }
+
+    private fun pickForPlayer() {
+        overlayPlayer = Controller.player
+        val i = Overlays.forPlayer(overlays, overlayPlayer)
+        if (i >= 0 && i != overlayIndex) { overlayIndex = i; loadOverlay() }
+    }
+
+    private fun loadOverlay() {
+        val o = overlays.getOrNull(overlayIndex) ?: return
+        overlayLoading = o
+        Thread {
+            val bmp = try {
+                context.contentResolver.openInputStream(o.entry.uri)?.use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) { null }
+            post {
+                if (overlayLoading != o) return@post
+                overlayBitmap = bmp
+                layout(width, height)
+                invalidate()
+            }
+        }.start()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = layout(w, h)
+
+    private fun layout(w: Int, h: Int) {
+        if (w == 0 || h == 0) return
+        val card = overlayBitmap
+        if (card != null) { layoutOverlay(w, h, card); return }
         // Grid: 3 columns x 4 rows, keys slightly wider than tall, centred.
         val pad = h * 0.05f
         val gridH = h - 2 * pad
@@ -73,10 +125,58 @@ class KeypadView(context: Context) : View(context) {
         text.textSize = cellH * 0.34f
         small.textSize = cellH * 0.16f
         tiny.textSize = minOf(cellH * 0.11f, bw * 0.13f)
+        for (i in 0 until 12) hitRects[i].set(keyRects[i])
+    }
+
+    /**
+     * The card at full height in the middle. Key spots on the cards (all drawn on the same
+     * template) are centred at 23%, 50% and 77% across and 34.8%, 52.2%, 69.7% and 86.2% down.
+     */
+    private fun layoutOverlay(w: Int, h: Int, card: Bitmap) {
+        val ch = h.toFloat()
+        val cw = ch * card.width / card.height
+        cardRect.set((w - cw) / 2f, 0f, (w + cw) / 2f, ch)
+        val cols = floatArrayOf(0.23f, 0.5f, 0.77f)
+        val rows = floatArrayOf(0.348f, 0.522f, 0.697f, 0.862f)
+        val stepX = 0.27f * cw
+        val stepY = 0.177f * ch
+        for (i in 0 until 12) {
+            val x = cardRect.left + cols[i % 3] * cw
+            val y = cardRect.top + rows[i / 3] * ch
+            // Touch areas fill the grid with no gaps; the press highlight is the key spot.
+            hitRects[i].set(x - stepX / 2, y - stepY / 2, x + stepX / 2, y + minOf(stepY / 2, ch - y))
+            keyRects[i].set(x - 0.125f * cw, y - 0.08f * ch, x + 0.125f * cw, y + 0.08f * ch)
+        }
+        val side = cardRect.left
+        val bw = side * 0.8f
+        val bh = minOf(h * 0.24f, bw * 1.1f)
+        playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
+        pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)
+        text.textSize = bh * 0.3f
+        small.textSize = bh * 0.15f
+        tiny.textSize = bh * 0.1f
     }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(bg)
+        val card = overlayBitmap
+        if (card != null) {
+            canvas.drawBitmap(card, null, cardRect, bitmapPaint)
+            if (activeKey >= 0) {
+                val r = keyRects[activeKey]
+                canvas.drawRoundRect(r, 30f, 30f, pressGlow)
+                canvas.drawRoundRect(r, 30f, 30f, pressRing)
+            }
+            if (overlays.size > 1) {
+                // Which card is showing, under the player switch.
+                val y = playerRect.bottom + tiny.textSize * 2.5f
+                canvas.drawText("Card ${overlayIndex + 1} of ${overlays.size}", playerRect.centerX(), y, tiny)
+                canvas.drawText("tap its title to switch", playerRect.centerX(), y + tiny.textSize * 1.4f, tiny)
+            }
+            drawButton(canvas, playerRect, "P${Controller.player + 1}", "switch", false)
+            drawButton(canvas, pauseRect, "PAUSE", "", pausePointer >= 0)
+            return
+        }
         val grid = RectF(keyRects[0].left, keyRects[0].top, keyRects[11].right, keyRects[11].bottom)
         grid.inset(-16f, -16f)
         canvas.drawRoundRect(grid, 24f, 24f, padFill)
@@ -99,7 +199,7 @@ class KeypadView(context: Context) : View(context) {
         if (sub.isNotEmpty()) c.drawText(sub, r.centerX(), r.bottom - tiny.textSize * 0.8f, tiny)
     }
 
-    private fun keyAt(x: Float, y: Float): Int = keyRects.indexOfFirst { it.contains(x, y) }
+    private fun keyAt(x: Float, y: Float): Int = hitRects.indexOfFirst { it.contains(x, y) }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
@@ -111,6 +211,12 @@ class KeypadView(context: Context) : View(context) {
                     playerRect.contains(x, y) -> {
                         Controller.setKeypad(-1)
                         Controller.setPlayer(1 - Controller.player)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    overlayBitmap != null && overlays.size > 1 && cardRect.contains(x, y) &&
+                        y < cardRect.top + cardRect.height() * 0.25f -> {
+                        overlayIndex = (overlayIndex + 1) % overlays.size
+                        loadOverlay()
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     }
                     pauseRect.contains(x, y) -> {

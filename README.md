@@ -61,6 +61,14 @@ collection. Manuals: Y in the library, or Manual in the menu (also during a game
 The PDF downloads the first time and is kept; the viewer shows a page or two-page spread at a
 time (d-pad or L1/R1 or tap to turn, B to close).
 
+Controller overlays (optional): Folders › Overlays folder. Pick the folder with your overlay
+images (one card per game, named like the game, e.g. "Astrosmash.png"; a folder holding an
+unzipped overlay pack also works). INTVDS never ships overlays. When a game starts, its card
+fills the middle of the bottom screen and the 12 keys become touch areas over the spots printed
+on it (a pressed key lights up). Names match loosely, as for box art. Games with several cards
+("Microsurgeon [Left]" / "[Right]") show the card for the current player (P1 = Left, P2 =
+Right); tapping the card's title switches cards. Without an overlay, the plain keypad shows.
+
 ScreenScraper (optional): Folders › ScreenScraper account › Set up… takes a screenscraper.fr
 username and password (kept in app storage on the device only; Check tests them). When set,
 scraping also looks each game up on ScreenScraper for a description (shown on the bottom

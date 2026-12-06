@@ -18,7 +18,8 @@ import java.util.zip.ZipInputStream
 class Folders(private val context: Context) {
 
     enum class Kind(val key: String, val write: Boolean = false) {
-        BIOS("bios_tree"), ROMS("roms_tree"), ART("art_tree"), STATES("states_tree", write = true)
+        BIOS("bios_tree"), ROMS("roms_tree"), ART("art_tree"), STATES("states_tree", write = true),
+        OVERLAYS("overlays_tree")
     }
 
     data class Entry(val name: String, val uri: Uri)
@@ -163,6 +164,20 @@ class Folders(private val context: Context) {
             .sortedBy { it.name }
             .forEach { out.putIfAbsent(artKey(it.name.substringBeforeLast('.')), it.uri) }
         return out
+    }
+
+    /**
+     * Controller overlay images in the overlays folder (or, if it has none, in its subfolders,
+     * as when the folder an overlay pack was unzipped into is picked).
+     */
+    fun overlays(): List<Entry> {
+        val tree = get(Kind.OVERLAYS) ?: return emptyList()
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        fun images(id: String) = children(tree, id, dirs = false)
+            .filter { it.name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "webp") }
+        return images(rootId).ifEmpty {
+            children(tree, rootId, dirs = true).flatMap { images(DocumentsContract.getDocumentId(it.uri)) }
+        }
     }
 
     /** Copies (or unzips) the chosen game into the cache and returns its path. */

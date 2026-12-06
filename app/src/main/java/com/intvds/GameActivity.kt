@@ -40,6 +40,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private var currentGame: String? = null
     /** File name of the running game in the game folder (for its scraped info and manual). */
     private var currentFile: String? = null
+    /** The running game's controller overlay cards, from the overlays folder. */
+    var currentOverlays: List<Overlays.Overlay> = emptyList()
+        private set
     /** Title screen and screenshot of the selected game, if scraped. */
     var selectedScreens: List<android.net.Uri> = emptyList()
         private set
@@ -71,7 +74,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val fromIntent = intent.getStringExtra(EXTRA_ROM)   // adb testing: an absolute path
         if (fromIntent != null) {
             val bios = folders.prepareBios()
-            if (bios != null) { currentGame = File(fromIntent).nameWithoutExtension; start(bios, File(fromIntent)); return }
+            if (bios != null) { currentGame = File(fromIntent).nameWithoutExtension; currentOverlays = emptyList(); start(bios, File(fromIntent)); return }
         }
         showHome()
     }
@@ -122,6 +125,14 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             art != null && artCount > 0
         ) { pick(Folders.Kind.ART, REQ_ART) }))
         val states = folders.get(Folders.Kind.STATES)
+        val overlays = folders.get(Folders.Kind.OVERLAYS)
+        val overlayCount = if (overlays == null) 0 else folders.overlays().size
+        col.addView(rowWrap(row(
+            "Overlays folder (optional: keypad cards for the games)",
+            if (overlays == null) "Not chosen: games use the plain keypad"
+            else "${folders.label(overlays)}  ·  $overlayCount overlay${if (overlayCount == 1) "" else "s"}",
+            overlays != null && overlayCount > 0
+        ) { pick(Folders.Kind.OVERLAYS, REQ_OVERLAYS) }))
         col.addView(rowWrap(row(
             "Save states folder (optional: e.g. RetroArch's states folder)",
             if (states == null) "Not chosen: states stay inside INTVDS" else folders.label(states),
@@ -271,6 +282,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                 REQ_BIOS -> Folders.Kind.BIOS
                 REQ_ART -> Folders.Kind.ART
                 REQ_STATES -> Folders.Kind.STATES
+                REQ_OVERLAYS -> Folders.Kind.OVERLAYS
                 else -> Folders.Kind.ROMS
             }, uri)
         }
@@ -332,6 +344,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         // Named after the file in the game folder (the .zip, if zipped), like RetroArch.
         currentGame = Folders.displayName(entry)
         currentFile = entry.name
+        currentOverlays = try {
+            Overlays.forGame(folders.overlays(), currentGame, scrapedInfo[entry.name]?.name)
+        } catch (e: Exception) { Log.w(TAG, "overlays", e); emptyList() }
+        Log.i(TAG, "overlays for $currentGame: ${currentOverlays.joinToString { it.name }}")
         start(bios, rom)
     }
 
@@ -641,6 +657,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         private const val REQ_ROMS = 2
         private const val REQ_ART = 3
         private const val REQ_STATES = 4
+        private const val REQ_OVERLAYS = 5
         private val PLAY_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
         private val BG = Color.rgb(0x1B, 0x13, 0x0D)
