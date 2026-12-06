@@ -35,6 +35,10 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
     private val scrim = View(context).apply {
         setBackgroundColor(Color.argb(215, 0, 0, 0))   // dark over any picture, bright or not
         setOnClickListener { close() }
+        // Being clickable made it focusable, and once a key moved focus onto it Android drew its
+        // light focus highlight over the whole shade, turning it grey instead of dark.
+        isFocusable = false
+        defaultFocusHighlightEnabled = false
     }
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
