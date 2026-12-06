@@ -60,3 +60,17 @@ screen with the info) and finds its manual in the Internet Archive's Intellivisi
 collection. Manuals: Y in the library, or Manual in the menu (also during a game, which pauses).
 The PDF downloads the first time and is kept; the viewer shows a page or two-page spread at a
 time (d-pad or L1/R1 or tap to turn, B to close).
+
+ScreenScraper (optional): Folders › ScreenScraper account › Set up… takes a screenscraper.fr
+username and password (kept in app storage on the device only; Check tests them). When set,
+scraping also looks each game up on ScreenScraper for a description (shown on the bottom
+screen) and fills in info, art, title screens, screenshots and manuals libretro didn't have.
+ScreenScraper also requires a developer ID per app. A build can carry one from
+local.properties (never committed):
+
+    screenscraper.devid=...
+    screenscraper.devpassword=...
+
+Without that, the account screen asks for a developer ID as well. If ScreenScraper refuses
+(wrong login, daily quota used up, servers closed) it stops asking for that scrape and the
+summary says why; the libretro results are kept.

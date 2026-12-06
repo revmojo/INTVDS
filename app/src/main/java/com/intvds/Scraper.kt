@@ -29,8 +29,10 @@ class Scraper(private val context: Context) {
         val developer: String? = null,
         val genre: String? = null,
         val players: String? = null,
-        /** Internet Archive item with the manual, if one was found. */
+        /** Internet Archive item with the manual, or "ss:" + a ScreenScraper media URL. */
         val manual: String? = null,
+        /** A paragraph about the game (from ScreenScraper). */
+        val description: String? = null,
     ) {
         /** "1981 · Mattel Electronics · Shooter · 1 player" */
         fun line(): String = listOfNotNull(
@@ -53,8 +55,12 @@ class Scraper(private val context: Context) {
     /** The game's manual, if it was downloaded already. */
     fun manualFile(base: String): File? = File(manualDir, "$base.pdf").takeIf { it.length() > 0 }
 
-    /** Downloads a game's manual PDF from the Internet Archive item; null if that fails. */
-    fun downloadManual(base: String, item: String): File? = try {
+    /** Downloads a game's manual PDF (Internet Archive item or ScreenScraper URL); null if that fails. */
+    fun downloadManual(base: String, item: String): File? = if (item.startsWith("ss:")) {
+        val bytes = ScreenScraper.account(context)?.let { ScreenScraper(it).download(item.removePrefix("ss:")) }
+        if (bytes == null || !String(bytes, 0, minOf(5, bytes.size), Charsets.US_ASCII).startsWith("%PDF")) null
+        else File(manualDir, "$base.pdf").also { f -> File(f.path + ".tmp").apply { writeBytes(bytes); renameTo(f) } }
+    } else try {
         val files = org.json.JSONObject(fetchText("https://archive.org/metadata/$item")).getJSONArray("files")
         val pdfs = (0 until files.length()).map { files.getJSONObject(it) }
             .filter { it.optString("name").endsWith(".pdf", ignoreCase = true) }
@@ -70,7 +76,8 @@ class Scraper(private val context: Context) {
     fun info(): Map<String, Info> = try {
         metaFile.readLines().mapNotNull { line ->
             val f = line.split('\t')
-            if (f.size < 7) null else f[0] to Info(f[1], f[2].nz(), f[3].nz(), f[4].nz(), f[5].nz(), f[6].nz(), f.getOrNull(7)?.nz())
+            if (f.size < 7) null else f[0] to Info(f[1], f[2].nz(), f[3].nz(), f[4].nz(), f[5].nz(), f[6].nz(),
+                f.getOrNull(7)?.nz(), f.getOrNull(8)?.nz()?.replace("\\n", "\n"))
         }.toMap()
     } catch (_: Exception) { emptyMap() }
 
@@ -79,11 +86,15 @@ class Scraper(private val context: Context) {
         (artDir.listFiles() ?: emptyArray()).filter { it.length() > 0 }
             .associate { Folders.artKey(it.nameWithoutExtension) to Uri.fromFile(it) }
 
+    /** How a scrape went. [screenScraper] is null when no ScreenScraper account is set up. */
+    data class Result(val withArt: Int, val withInfo: Int, val screenScraper: Int?, val ssStopped: String?)
+
     /**
      * Scrapes every game. [progress] gets (done, total) on the calling thread. Art already
-     * scraped is kept; info is refreshed. Returns how many games got art and how many got info.
+     * scraped is kept; info is refreshed. With a ScreenScraper account, each game is also looked
+     * up there for a description and for whatever libretro didn't have.
      */
-    fun scrape(games: List<Folders.Entry>, progress: (Int, Int) -> Unit): Pair<Int, Int> {
+    fun scrape(games: List<Folders.Entry>, progress: (Int, Int) -> Unit): Result {
         val byCrc = HashMap<Long, String>()
         parseDat(fetchText("$DB/metadat/no-intro/$SYSTEM_URL.dat")) { name, fields ->
             fields["crc"]?.toLongOrNull(16)?.let { byCrc[it] = name }
@@ -101,30 +112,54 @@ class Scraper(private val context: Context) {
 
         val manuals = try { manualIndex() } catch (e: Exception) { Log.w(TAG, "no manual list", e); emptyMap() }
 
+        val ss = ScreenScraper.account(context)?.let { ScreenScraper(it) }
+        var fromSs = 0
+
         val out = StringBuilder()
         var withArt = 0
         var withInfo = 0
         games.forEachIndexed { i, game ->
             progress(i, games.size)
             val base = Folders.displayName(game)
-            val name = crcOf(game)?.let { byCrc[it] } ?: base
+            val rom = romOf(game)
+            val name = rom?.crc?.let { byCrc[it] } ?: base
             val m = meta[name.lowercase()] ?: meta[base.lowercase()]
-            if (m != null) withInfo++
             val manual = (alternatives(name) + alternatives(base)).firstNotNullOfOrNull { manuals[it] }
-            out.append(listOf(game.name, name, m?.get("releaseyear"), m?.get("publisher"),
-                m?.get("developer"), m?.get("genre"), m?.get("maxusers"), manual)
-                .joinToString("\t") { (it ?: "").replace('\t', ' ') }).append('\n')
+            var info = Info(name, m?.get("releaseyear"), m?.get("publisher"), m?.get("developer"),
+                m?.get("genre"), m?.get("maxusers"), manual)
 
             val artFile = File(artDir, "$base.png")
-            if (artFile.length() > 0 || fetchArt(name, artFile) || (name != base && fetchArt(base, artFile))) withArt++
-            for ((kind, d) in listOf("Named_Titles" to titleDir, "Named_Snaps" to snapDir)) {
-                val f = File(d, "$base.png")
-                if (f.length() == 0L) fetchArt(name, f, listOf(kind))
+            val titleFile = File(titleDir, "$base.png")
+            val snapFile = File(snapDir, "$base.png")
+            if (artFile.length() == 0L && !fetchArt(name, artFile) && name != base) fetchArt(base, artFile)
+            if (titleFile.length() == 0L) fetchArt(name, titleFile, listOf("Named_Titles"))
+            if (snapFile.length() == 0L) fetchArt(name, snapFile, listOf("Named_Snaps"))
+
+            val g = if (ss != null && rom != null) ss.game(rom.crc, rom.size, rom.name) else null
+            if (g != null) {
+                fromSs++
+                info = info.copy(
+                    year = info.year ?: g.year, publisher = info.publisher ?: g.publisher,
+                    developer = info.developer ?: g.developer, genre = info.genre ?: g.genre,
+                    players = info.players ?: g.players?.substringAfterLast('-')?.trim(),
+                    manual = info.manual ?: g.media["manuel"]?.let { "ss:$it" },
+                    description = g.description,
+                )
+                for ((file, types) in listOf(artFile to listOf("box-2D", "sstitle"), titleFile to listOf("sstitle"), snapFile to listOf("ss"))) {
+                    if (file.length() > 0) continue
+                    val url = types.firstNotNullOfOrNull { g.media[it] } ?: continue
+                    ss?.download(url)?.let { b -> File(file.path + ".tmp").apply { writeBytes(b); renameTo(file) } }
+                }
             }
+            if (artFile.length() > 0) withArt++
+            if (m != null || g != null) withInfo++
+            out.append(listOf(game.name, info.name, info.year, info.publisher, info.developer, info.genre,
+                info.players, info.manual, info.description?.replace("\r", "")?.replace("\n", "\\n"))
+                .joinToString("\t") { (it ?: "").replace('\t', ' ') }).append('\n')
         }
         metaFile.writeText(out.toString())
         progress(games.size, games.size)
-        return withArt to withInfo
+        return Result(withArt, withInfo, ss?.let { fromSs }, ss?.stopped)
     }
 
     private fun fetchArt(name: String, to: File, kinds: List<String> = listOf("Named_Boxarts", "Named_Titles")): Boolean {
@@ -179,22 +214,25 @@ class Scraper(private val context: Context) {
     private fun key(s: String) = s.lowercase().replace("&", "and").replace(Regex("^the "), "")
         .replace(Regex("[^a-z0-9]"), "")
 
-    /** CRC32 of the ROM data (the first ROM inside a .zip), or null if it can't be read. */
-    private fun crcOf(game: Folders.Entry): Long? = try {
+    private class Rom(val crc: Long, val size: Long, val name: String)
+
+    /** CRC32, size and file name of the ROM (the first ROM inside a .zip), or null if it can't be read. */
+    private fun romOf(game: Folders.Entry): Rom? = try {
         context.contentResolver.openInputStream(game.uri)?.use { raw ->
             val crc = CRC32()
             val buf = ByteArray(64 * 1024)
-            if (game.name.endsWith(".zip", ignoreCase = true)) {
+            var size = 0L
+            var name = game.name
+            val input = if (game.name.endsWith(".zip", ignoreCase = true)) {
                 val zip = ZipInputStream(raw)
                 while (true) {
                     val e = zip.nextEntry ?: return@use null
-                    if (!e.isDirectory && e.name.substringAfterLast('.').lowercase() in Folders.ROM_EXTS) break
+                    if (!e.isDirectory && e.name.substringAfterLast('.').lowercase() in Folders.ROM_EXTS) { name = e.name.substringAfterLast('/'); break }
                 }
-                while (true) { val n = zip.read(buf); if (n < 0) break; crc.update(buf, 0, n) }
-            } else {
-                while (true) { val n = raw.read(buf); if (n < 0) break; crc.update(buf, 0, n) }
-            }
-            crc.value
+                zip
+            } else raw
+            while (true) { val n = input.read(buf); if (n < 0) break; crc.update(buf, 0, n); size += n }
+            Rom(crc.value, size, name)
         }
     } catch (e: Exception) { Log.w(TAG, "crc ${game.name}", e); null }
 

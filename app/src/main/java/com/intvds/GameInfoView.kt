@@ -36,6 +36,13 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         setTextColor(Color.rgb(0xF1, 0xE7, 0xD6))
         setPadding(0, 18, 0, 0)
     }
+    private val about = TextView(context).apply {
+        textSize = 17f
+        setTextColor(Color.rgb(0xB5, 0xA4, 0x8E))
+        setPadding(0, 14, 0, 0)
+        maxLines = 4
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     private val shots = LinearLayout(context).apply {
         orientation = HORIZONTAL
         setPadding(0, 28, 0, 0)
@@ -61,7 +68,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         val col = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(60, 0, 0, 0)
-            addView(title); addView(sub); addView(details); addView(shots); addView(hint)
+            addView(title); addView(sub); addView(details); addView(about); addView(shots); addView(hint)
             shotViews.forEachIndexed { i, v ->
                 shots.addView(v, LayoutParams(0, 190, 1f).apply { if (i == 0) marginEnd = 16 })
             }
@@ -88,7 +95,10 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : LinearLay
         }
     }
 
-    fun show(name: String?, art: Uri?, info: String? = null, screens: List<Uri> = emptyList(), manual: Boolean = false) {
+    fun show(name: String?, art: Uri?, info: String? = null, screens: List<Uri> = emptyList(), manual: Boolean = false,
+             description: String? = null) {
+        about.text = description.orEmpty()
+        about.visibility = if (name == null || description.isNullOrEmpty()) GONE else VISIBLE
         hint.text = "A  or tap here  ·  Play\n" + (if (manual) "Y  ·  Manual\n" else "") + "Back  ·  Menu"
         showShots(if (name == null) emptyList() else screens)
         details.text = info.orEmpty()

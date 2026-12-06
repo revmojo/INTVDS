@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Optional ScreenScraper developer ID for this build, from local.properties (never committed):
+//   screenscraper.devid=...   screenscraper.devpassword=...
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun localProp(key: String) = (localProps.getProperty(key) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.intvds"
@@ -16,7 +25,11 @@ android {
         versionName = "0.2-m2"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=none") } }
+        buildConfigField("String", "SS_DEVID", "\"${localProp("screenscraper.devid")}\"")
+        buildConfigField("String", "SS_DEVPASSWORD", "\"${localProp("screenscraper.devpassword")}\"")
     }
+
+    buildFeatures { buildConfig = true }
 
     buildTypes {
         release {

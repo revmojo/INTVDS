@@ -44,6 +44,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     var selectedScreens: List<android.net.Uri> = emptyList()
         private set
     /** Whether the selected game has a manual to show. */
+    val selectedDescription get() = selectedEntry?.let { scrapedInfo[it.name]?.description }
     val selectedHasManual get() = selectedEntry?.let { scrapedInfo[it.name]?.manual } != null
     private var manualView: ManualView? = null
     val manualOpen get() = manualView != null
@@ -126,6 +127,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             if (states == null) "Not chosen: states stay inside INTVDS" else folders.label(states),
             states != null
         ) { pick(Folders.Kind.STATES, REQ_STATES) }))
+        val ss = ScreenScraper.account(this)
+        val ssUser = ScreenScraper.saved(this, "user")
+        col.addView(rowWrap(row(
+            "ScreenScraper account (optional: descriptions and more art)",
+            when {
+                ss != null -> "Account: ${ss.user}  ·  used when you scrape"
+                ssUser.isNotEmpty() -> "$ssUser  ·  also needs a developer ID (Set up… to add it)"
+                else -> "Not set: scraping uses libretro's databases only"
+            },
+            ss != null, button = "Set up…"
+        ) { screenScraperDialog() }))
         col.addView(spacer(), LinearLayout.LayoutParams(1, 40))
         val go = Button(this).apply {
             text = "Continue"
@@ -143,7 +155,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (go.isEnabled) go.requestFocus()
     }
 
-    private fun row(title: String, status: String, ok: Boolean, onPick: () -> Unit): LinearLayout =
+    private fun row(title: String, status: String, ok: Boolean, button: String = "Choose…", onPick: () -> Unit): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -153,11 +165,77 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                 addView(label(title, 22f, bold = true, center = false))
                 addView(label(status, 18f, dim = !ok, center = false).apply { if (ok) setTextColor(GOLD) })
             }
-            addView(Button(context).apply { this.text = "Choose…"; textSize = 20f; setOnClickListener { onPick() } },
+            addView(Button(context).apply { this.text = button; textSize = 20f; setOnClickListener { onPick() } },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                     .apply { marginEnd = 40 })
             addView(text, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
+
+    /**
+     * The optional ScreenScraper account: the user's own login, plus ScreenScraper's developer
+     * ID for the app when this build doesn't carry one. "Check" signs in to test it.
+     */
+    private fun screenScraperDialog() {
+        val pad = 48
+        fun field(hint: String, value: String, secret: Boolean) = android.widget.EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                (if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            typeface = android.graphics.Typeface.DEFAULT   // password fields otherwise switch to monospace
+        }
+        val user = field("Username", ScreenScraper.saved(this, "user"), false)
+        val pass = field("Password", ScreenScraper.saved(this, "password"), true)
+        val devId = field("Developer ID", ScreenScraper.saved(this, "devid"), false)
+        val devPass = field("Developer password", ScreenScraper.saved(this, "devpassword"), true)
+        val status = TextView(this).apply { textSize = 15f; setPadding(0, 16, 0, 0) }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, 24, pad, 0)
+            addView(TextView(context).apply {
+                textSize = 15f
+                text = "Your free screenscraper.fr account. INTVDS uses it when you scrape, for game descriptions " +
+                    "and art or manuals libretro doesn't have. It's kept on this device only."
+            })
+            addView(user); addView(pass)
+            if (!ScreenScraper.buildHasDevId) {
+                addView(TextView(context).apply {
+                    textSize = 15f
+                    setPadding(0, 20, 0, 0)
+                    text = "ScreenScraper also asks each app for a developer ID. This copy of INTVDS doesn't have one, " +
+                        "so enter one you got from ScreenScraper."
+                })
+                addView(devId); addView(devPass)
+            }
+            addView(status)
+        }
+        val save = {
+            ScreenScraper.save(this, user.text.toString(), pass.text.toString(), devId.text.toString(), devPass.text.toString())
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(col) }
+        fun say(text: String) { status.text = text; scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) } }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ScreenScraper account")
+            .setView(scroll)
+            .setPositiveButton("Save") { _, _ -> save(); if (!running) showSetup() }
+            .setNeutralButton("Check", null)
+            .setNegativeButton("Remove") { _, _ -> ScreenScraper.save(this, "", "", "", ""); if (!running) showSetup() }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                save()
+                val account = ScreenScraper.account(this)
+                if (account == null) { say("Fill in every field first."); return@setOnClickListener }
+                say("Checking…")
+                Thread {
+                    val result = ScreenScraper(account).check()
+                    runOnUiThread { say(result) }
+                }.start()
+            }
+        }
+        dialog.show()
+    }
 
     private fun rowWrap(v: LinearLayout) = v.also {
         it.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -394,7 +472,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     library?.setStatus(null)
                     toast("Couldn't reach the libretro databases. Check the Wi-Fi and try again.")
                 } else {
-                    toast("Scraped: box art for ${result.first}, info for ${result.second} of ${games.size} games")
+                    val ss = when {
+                        result.screenScraper == null -> ""
+                        result.ssStopped != null -> " (ScreenScraper stopped: ${result.ssStopped})"
+                        else -> "; ScreenScraper found ${result.screenScraper}"
+                    }
+                    toast("Scraped: box art for ${result.withArt}, info for ${result.withInfo} of ${games.size} games$ss")
                     if (!running && library != null) showLibrary()
                 }
             }
