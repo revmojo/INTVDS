@@ -6,6 +6,21 @@ second Activity: the Thor plays any app with an activity on the bottom screen at
 often low, bottom-screen volume.) Dual-screen only: with no second built-in
 screen the app shows a "dual-screen device required" notice.
 
+## Screenshots
+
+Taken on the AYN Thor, top screen above bottom screen. The box art, manual and overlay shown are
+the user's own files or were scraped on the device; none of them come with the app.
+
+| Library | Playing, with the game's overlay |
+| --- | --- |
+| ![Library](docs/screenshots/library.jpg) | ![Game](docs/screenshots/game.jpg) |
+| **Settings menu** | **Manual** |
+| ![Menu](docs/screenshots/menu.jpg) | ![Manual](docs/screenshots/manual.jpg) |
+
+First-launch setup (top screen):
+
+![Setup](docs/screenshots/setup.jpg)
+
 Other dual-screen handhelds: the keypad goes on the built-in screen Android marks for
 presentations (the Thor's "Screen-2", a handheld's second panel generally) and the game on the
 largest other built-in screen; opened on the keypad screen, the app moves itself to the game
