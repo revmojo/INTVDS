@@ -374,14 +374,8 @@ class LibraryView(
         private val ring = ShineRing(d(26).toFloat(), 8f)
         /** Shown on favourites: a gold star in a dark circle (a fixed square, so it stays round). */
         private val starSize = d(if (mode == Mode.LARGE) 52 else 40)
-        val star = TextView(context).apply {
-            text = "★"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, starSize * 0.62f)
-            setTextColor(GOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            includeFontPadding = false
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(200, 0x1A, 0x12, 0x0B)) }
+        val star = View(context).apply {
+            background = StarBadge()
             visibility = GONE
         }
         private var boundUri: Uri? = null
@@ -480,10 +474,7 @@ class LibraryView(
             color = GOLD; style = android.graphics.Paint.Style.STROKE; strokeWidth = 8f
         }
         private val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        private val starBg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 0x1A, 0x12, 0x0B) }
-        private val starPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = GOLD; textAlign = android.graphics.Paint.Align.CENTER
-        }
+        private val badge = StarBadge()
         private val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = CREAM; textAlign = android.graphics.Paint.Align.CENTER; textSize = 40f
         }
@@ -556,10 +547,7 @@ class LibraryView(
                 if (i == current && ad < 0.5f) { ring.shader = Shine.shader(rect); canvas.drawRoundRect(rect, r, r, ring) }
                 if (games[i].name in favorites) {
                     val sr = d(26) * scale
-                    val sx = rect.right - sr - d(12) * scale; val sy = rect.top + sr + d(12) * scale
-                    canvas.drawCircle(sx, sy, sr, starBg)
-                    starPaint.textSize = sr * 1.3f
-                    canvas.drawText("★", sx, sy - (starPaint.descent() + starPaint.ascent()) / 2, starPaint)
+                    badge.draw(canvas, rect.right - sr - d(12) * scale, rect.top + sr + d(12) * scale, sr)
                 }
             }
             val name = Folders.displayName(games[current]).substringBefore(" (")

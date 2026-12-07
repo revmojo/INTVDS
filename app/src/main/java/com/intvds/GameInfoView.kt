@@ -67,15 +67,10 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit, private val
         RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; radius = k(16).toFloat() }
     }
     /** Tap to add the game to favourites, or take it off: a gold star when it's one, an outline when not. */
-    private val star = TextView(context).apply {
-        gravity = Gravity.CENTER
-        textSize = 30f
-        includeFontPadding = false
+    private val starBadge = StarBadge()
+    private val star = android.view.View(context).apply {
+        background = starBadge
         contentDescription = "Favorite"
-        background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(Color.rgb(0x1A, 0x12, 0x0B))
-        }
         setOnClickListener { onFavorite() }
         visibility = GONE
     }
@@ -155,8 +150,8 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit, private val
     fun show(name: String?, art: Uri?, info: String? = null, screens: List<Uri> = emptyList(), manual: Boolean = false,
              description: String? = null, favorite: Boolean = false) {
         star.visibility = if (name == null) GONE else VISIBLE
-        star.text = if (favorite) "★" else "☆"
-        star.setTextColor(if (favorite) Color.rgb(0xD9, 0xB4, 0x5A) else Color.rgb(0xB5, 0xA4, 0x8E))
+        starBadge.filled = favorite
+        star.invalidate()
         if (zoomed && shown != art) closeZoom()
         about.text = description.orEmpty()
         about.visibility = if (name == null || description.isNullOrEmpty()) GONE else VISIBLE
