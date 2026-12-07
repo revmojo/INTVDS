@@ -116,10 +116,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     )
 
     private val steps = listOf(
-        Step("Welcome to INTVDS", "Intellivision on both screens: the game on top, the keypad (and the game's " +
-            "overlay, if you have one) on the bottom.\n\nINTVDS doesn't come with the console's BIOS or any games. " +
-            "The next few steps point it at the folders on this device where yours are. Only the first two are needed; " +
-            "you can change any of them later under Back › Folders.", optional = false),
+        Step("Welcome to INTVDS", "Intellivision on two screens: the game on top, the keypad and overlay below.\n\n" +
+            "INTVDS doesn't include the BIOS or any games. The next steps point it at your folders. Only the first " +
+            "two are needed, and you can change them later under Back › Folders.", optional = false),
         Step("BIOS", "Choose the folder that holds the Intellivision BIOS files exec.bin and grom.bin.",
             optional = false, kind = Folders.Kind.BIOS, req = REQ_BIOS),
         Step("Games", "Choose the folder with your games (.int, .bin, .rom or .zip files).",
