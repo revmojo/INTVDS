@@ -256,6 +256,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(BG)
+            setPadding(0, d(64), 0, d(64))   // keeps the card off the top and bottom of the screen
             addView(card, FrameLayout.LayoutParams(minOf(d(1240), (resources.displayMetrics.widthPixels * 0.92f).toInt()), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         hideSystemBars()
