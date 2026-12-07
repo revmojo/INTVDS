@@ -372,14 +372,14 @@ class LibraryView(
             setPadding(d(4), d(10), d(4), 0)
         }
         private val ring = ShineRing(d(26).toFloat(), 8f)
-        /** Shown on favourites. */
+        /** Shown on favourites: a gold star in a dark circle (a fixed square, so it stays round). */
+        private val starSize = d(if (mode == Mode.LARGE) 52 else 40)
         val star = TextView(context).apply {
             text = "★"
-            textSize = if (mode == Mode.LARGE) 22f else 17f
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, starSize * 0.62f)
             setTextColor(GOLD)
             gravity = Gravity.CENTER
-            val s = d(if (mode == Mode.LARGE) 52 else 40)
-            minWidth = s; minHeight = s; setPadding(0, 0, 0, 0)
+            setPadding(0, 0, 0, 0)
             includeFontPadding = false
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(200, 0x1A, 0x12, 0x0B)) }
             visibility = GONE
@@ -394,7 +394,7 @@ class LibraryView(
             frame.setPadding(d(6), d(6), d(6), d(6))
             frame.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
             frame.addView(image, FrameLayout.LayoutParams(-1, -1))
-            frame.addView(star, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            frame.addView(star, FrameLayout.LayoutParams(starSize, starSize, Gravity.TOP or Gravity.END).apply {
                 topMargin = d(8); marginEnd = d(8)
             })
             addView(frame, LayoutParams(-1, artH))
