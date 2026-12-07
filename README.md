@@ -1,5 +1,10 @@
 # INTVDS: dual-screen Intellivision for the AYN Thor
 
+> **Not affiliated with or endorsed by Intellivision Entertainment or Mattel.** Intellivision is a
+> trademark of its owner. INTVDS is a free, non-commercial emulator front end. It comes with no BIOS,
+> games, overlays, box art or manuals: you must supply your own `exec.bin` and `grom.bin` BIOS files
+> and game ROMs, from cartridges and hardware you own or that you are otherwise legally entitled to use.
+
 Milestone 2. The game runs on the top (default) display; a 12-key keypad runs on the
 built-in bottom display ("Screen-2") as a Presentation window owned by the game activity. (Not a
 second Activity: the Thor plays any app with an activity on the bottom screen at its separate,
