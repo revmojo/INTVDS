@@ -45,6 +45,10 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
         background = android.graphics.drawable.BitmapDrawable(resources, Woodgrain.bitmap()).apply { isFilterBitmap = true }
         setPadding(d(36), d(48), d(36), d(36))
         isClickable = true   // touches on the panel don't fall through to the scrim
+        // Same as the scrim: clickable made it focusable, and with focus Android washed the
+        // whole wood panel grey. Keys reach the drawer through onKey, not view focus.
+        isFocusable = false
+        defaultFocusHighlightEnabled = false
         elevation = 24f
         // Rounded top-right and bottom-right corners (the outline runs past the left edge so
         // those corners stay square); the shadow follows the same shape.
@@ -95,6 +99,8 @@ class SettingsDrawer(context: Context) : FrameLayout(context) {
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(d(28), 0, d(28), 0)
                 setOnClickListener { pick(i) }
+                isFocusable = false
+                defaultFocusHighlightEnabled = false
             }
             rows += row
             panel.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ROW_H).apply { bottomMargin = d(6) })
