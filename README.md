@@ -130,6 +130,23 @@ Without that, the account screen asks for a developer ID as well. If ScreenScrap
 (wrong login, daily quota used up, servers closed) it stops asking for that scrape and the
 summary says why; the libretro results are kept.
 
+## Bugs, ideas and contributions
+
+INTVDS is a hobby project, maintained in my spare time with no guarantees: issues and pull
+requests are welcome, but I may be slow to answer, and not every request will be taken up.
+
+To report a bug, open an issue and include:
+
+- the device (for example AYN Thor) and its Android version;
+- the INTVDS version (Back › About & licences);
+- the game, if it happens in one game only;
+- what you did, what you expected, and what happened instead;
+- a screenshot or a short video, if it helps.
+
+Please don't attach or link BIOS files or game ROMs. Pull requests should keep the app free,
+non-commercial and GPL (version 2 or later), and must not add BIOS, games, overlays, box art
+or manuals.
+
 ## Licence
 
 INTVDS is free software under the GNU General Public License, version 2 or (at your option) any
