@@ -6,6 +6,14 @@ second Activity: the Thor plays any app with an activity on the bottom screen at
 often low, bottom-screen volume.) Dual-screen only: with no second built-in
 screen the app shows a "dual-screen device required" notice.
 
+## Walkthrough video
+
+Both screens on the Thor, about two minutes: setup, the library, favorites, the category filter,
+the library views, a manual, then Astrosmash played with its overlay and the in-game menu.
+Click the picture to open the video (MP4, 13 MB).
+
+[![Walkthrough video](docs/video/walkthrough.jpg)](docs/video/walkthrough.mp4)
+
 ## Screenshots
 
 Taken on the AYN Thor, top screen above bottom screen. The box art, manual and overlay shown are
@@ -17,7 +25,7 @@ the user's own files or were scraped on the device; none of them come with the a
 | **Settings menu** | **Manual** |
 | ![Menu](docs/screenshots/menu.jpg) | ![Manual](docs/screenshots/manual.jpg) |
 
-First-launch setup (top screen):
+First-launch setup: the steps on the top screen, the animated logo on the bottom one.
 
 ![Setup](docs/screenshots/setup.jpg)
 
