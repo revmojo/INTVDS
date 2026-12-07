@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in INTVDS doesn't work as it should.
+labels: [bug]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: AYN Thor
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: "13"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: INTVDS version
+      description: Shown under Back › About & licences.
+      placeholder: 0.2-m2
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: If it happens in one game only.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead. Screenshots or a short video help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Press ...
+  - type: checkboxes
+    id: no-bios
+    attributes:
+      label: No BIOS or games
+      options:
+        - label: I haven't attached or linked any BIOS files or game ROMs.
+          required: true
