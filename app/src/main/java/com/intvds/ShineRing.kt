@@ -69,3 +69,29 @@ class ShineRing(
     override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
+
+/**
+ * A solid gold button face with [Shine] across it, left to right, and an optional outline of
+ * [ring] pixels in [ringColor] (for focus).
+ */
+class ShineFill(private val corner: Float, private val ring: Float = 0f, ringColor: Int = Color.TRANSPARENT) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ring; color = ringColor }
+    private val r = RectF()
+    private val inner = RectF()
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        r.set(bounds)
+        inner.set(bounds); inner.inset(ring / 2, ring / 2)
+        paint.shader = Shine.shader(r, horizontal = true)
+    }
+
+    override fun draw(canvas: Canvas) {
+        canvas.drawRoundRect(r, corner, corner, paint)
+        if (ring > 0f) canvas.drawRoundRect(inner, corner - ring / 2, corner - ring / 2, ringPaint)
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; ringPaint.alpha = alpha }
+    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

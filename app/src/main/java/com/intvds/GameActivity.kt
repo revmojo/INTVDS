@@ -275,13 +275,20 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         gravity = Gravity.CENTER
         setPadding(d(44), d(22), d(44), d(22))
         setTextColor(if (primary) Color.rgb(0x2A, 0x1B, 0x10) else Color.rgb(0xF1, 0xE7, 0xD6))
-        val fill = if (primary) GOLD else Color.argb(120, 0, 0, 0)
+        val corner = d(16).toFloat()
         background = android.graphics.drawable.StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused),
-                ShineRing(d(16).toFloat(), 6f, horizontal = true, fill = fill).also { it.on = true })
-            addState(intArrayOf(), android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = d(16).toFloat(); setColor(fill); setStroke(2, GOLD)
-            })
+            if (primary) {
+                // Solid gold with the same shine as the highlights; a dark inner ring when focused.
+                addState(intArrayOf(android.R.attr.state_focused), ShineFill(corner, 5f, Color.rgb(0x2A, 0x1B, 0x10)))
+                addState(intArrayOf(), ShineFill(corner))
+            } else {
+                val fill = Color.argb(120, 0, 0, 0)
+                addState(intArrayOf(android.R.attr.state_focused),
+                    ShineRing(corner, 6f, horizontal = true, fill = fill).also { it.on = true })
+                addState(intArrayOf(), android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = corner; setColor(fill); setStroke(2, GOLD)
+                })
+            }
         }
         setOnClickListener { onClick() }
     }
