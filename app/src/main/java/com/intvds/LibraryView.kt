@@ -37,11 +37,24 @@ class LibraryView(
     private val mode: Mode = Mode.GRID,
     private val onMode: (Mode) -> Unit = {},
     private val onSelect: (Folders.Entry, Uri?) -> Unit = { _, _ -> },
-    /** The category shown, or null for every game; [counts] has how many games each one has. */
-    private val category: Category? = null,
-    private val counts: Map<Category, Int> = emptyMap(),
-    private val onCategory: (Category?) -> Unit = {},
+    /** The filter in use (shown in the header), or null for every game. */
+    private val filterLabel: String? = null,
+    /** The filter menu: every game, favourites, recently played and the categories. */
+    private val filters: () -> List<Filter> = { emptyList() },
+    /** File names of favourite games, marked with a star. */
+    favorites: Set<String> = emptySet(),
 ) : LinearLayout(context) {
+
+    class Filter(val label: String, val count: Int, val on: Boolean, val pick: () -> Unit)
+
+    private val favorites = favorites.toMutableSet()
+
+    /** Stars or unstars a game's tile without rebuilding the library. */
+    fun setFavorite(e: Folders.Entry, on: Boolean) {
+        if (on) favorites += e.name else favorites -= e.name
+        (grid.adapter as? BaseAdapter)?.notifyDataSetChanged()
+        carousel?.invalidate()
+    }
 
     enum class Mode(val label: String) { GRID("Grid"), LARGE("Large tiles"), CAROUSEL("Carousel"), LIST("List") }
 
@@ -83,13 +96,13 @@ class LibraryView(
         })
         header.addView(status.apply {
             text = "   ${games.size} game${if (games.size == 1) "" else "s"}" +
-                (category?.let { "  ·  ${it.label}" } ?: "") +
+                (filterLabel?.let { "  ·  $it" } ?: "") +
                 if (art.isEmpty()) "  ·  no box art yet (Back › Scrape art & info)" else ""
             textSize = 18f
             setTextColor(MUTED)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         idleStatus = status.text
-        if (counts.size > 1) header.addView(filterButton(), LayoutParams(d(84), d(84)).apply { marginEnd = d(16) })
+        if (games.isNotEmpty() || filterLabel != null) header.addView(filterButton(), LayoutParams(d(84), d(84)).apply { marginEnd = d(16) })
         if (games.isNotEmpty()) header.addView(viewButton(), LayoutParams(d(84), d(84)))
         addView(header)
 
@@ -139,8 +152,8 @@ class LibraryView(
     })
 
     /** Top-right button with a funnel; tap for a menu of the categories. Gold while filtering. */
-    private fun filterButton() = FilterIcon(context, category != null).apply {
-        contentDescription = "Category: ${category?.label ?: "All games"}"
+    private fun filterButton() = FilterIcon(context, filterLabel != null).apply {
+        contentDescription = "Show: ${filterLabel ?: "All games"}"
         val bg = GradientDrawable().apply { cornerRadius = 14f; setColor(TILE) }
         background = android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(Color.argb(80, 0xD9, 0xB4, 0x5A)), bg, null)
@@ -148,15 +161,8 @@ class LibraryView(
         setOnClickListener { showCategoryMenu(this) }
     }
 
-    private fun showCategoryMenu(anchor: View) {
-        val rows = ArrayList<MenuRow>()
-        rows += MenuRow("All games", category == null, count = counts.values.sum()) { if (category != null) onCategory(null) }
-        for (c in Category.entries) {
-            val n = counts[c] ?: continue
-            rows += MenuRow(c.label, c == category, count = n) { if (c != category) onCategory(c) }
-        }
-        showMenu(anchor, rows)
-    }
+    private fun showCategoryMenu(anchor: View) =
+        showMenu(anchor, filters().map { f -> MenuRow(f.label, f.on, count = f.count) { if (!f.on) f.pick() } })
 
     private class MenuRow(val label: String, val on: Boolean, val icon: View? = null, val count: Int? = null, val pick: () -> Unit)
 
@@ -186,12 +192,12 @@ class LibraryView(
             list.addView(LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(d(24), if (row.icon != null) d(22) else d(13), d(32), if (row.icon != null) d(22) else d(13))
+                setPadding(d(24), if (row.icon != null) d(22) else d(9), d(32), if (row.icon != null) d(22) else d(9))
                 background = ShineRing(12f, 4f, horizontal = true, fill = TILE).also { it.on = row.on }
                 row.icon?.let { addView(it, LayoutParams(d(60), d(60)).apply { marginEnd = d(30) }) }
                 addView(TextView(context).apply {
                     text = row.label
-                    textSize = if (row.icon != null) 24f else 21f
+                    textSize = if (row.icon != null) 24f else 20f
                     setTextColor(if (row.on) CREAM else MUTED)
                 }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
                 row.count?.let { n ->
@@ -333,12 +339,13 @@ class LibraryView(
             val game = games[p]
             if (mode == Mode.LIST) {
                 val row = convert as? Row ?: Row(context)
-                row.bind(Folders.displayName(game))
+                row.bind((if (game.name in favorites) "★  " else "") + Folders.displayName(game))
                 row.setHighlighted(p == current)
                 return row
             }
             val tile = convert as? Tile ?: Tile(context)
             tile.bind(Folders.displayName(game), art[key(game)])
+            tile.star.visibility = if (game.name in favorites) VISIBLE else GONE
             tile.setHighlighted(p == current)
             return tile
         }
@@ -365,6 +372,18 @@ class LibraryView(
             setPadding(d(4), d(10), d(4), 0)
         }
         private val ring = ShineRing(d(26).toFloat(), 8f)
+        /** Shown on favourites. */
+        val star = TextView(context).apply {
+            text = "★"
+            textSize = if (mode == Mode.LARGE) 22f else 17f
+            setTextColor(GOLD)
+            gravity = Gravity.CENTER
+            val s = d(if (mode == Mode.LARGE) 52 else 40)
+            minWidth = s; minHeight = s; setPadding(0, 0, 0, 0)
+            includeFontPadding = false
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(200, 0x1A, 0x12, 0x0B)) }
+            visibility = GONE
+        }
         private var boundUri: Uri? = null
 
         init {
@@ -375,6 +394,9 @@ class LibraryView(
             frame.setPadding(d(6), d(6), d(6), d(6))
             frame.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
             frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+            frame.addView(star, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+                topMargin = d(8); marginEnd = d(8)
+            })
             addView(frame, LayoutParams(-1, artH))
             addView(title, LayoutParams(-1, -2))
         }
@@ -458,6 +480,10 @@ class LibraryView(
             color = GOLD; style = android.graphics.Paint.Style.STROKE; strokeWidth = 8f
         }
         private val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val starBg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 0x1A, 0x12, 0x0B) }
+        private val starPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = GOLD; textAlign = android.graphics.Paint.Align.CENTER
+        }
         private val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = CREAM; textAlign = android.graphics.Paint.Align.CENTER; textSize = 40f
         }
@@ -528,6 +554,13 @@ class LibraryView(
                 shade.color = Color.argb((ad.coerceAtMost(3f) * 60).toInt(), 0, 0, 0)
                 canvas.drawRoundRect(rect, r, r, shade)
                 if (i == current && ad < 0.5f) { ring.shader = Shine.shader(rect); canvas.drawRoundRect(rect, r, r, ring) }
+                if (games[i].name in favorites) {
+                    val sr = d(26) * scale
+                    val sx = rect.right - sr - d(12) * scale; val sy = rect.top + sr + d(12) * scale
+                    canvas.drawCircle(sx, sy, sr, starBg)
+                    starPaint.textSize = sr * 1.3f
+                    canvas.drawText("★", sx, sy - (starPaint.descent() + starPaint.ascent()) / 2, starPaint)
+                }
             }
             val name = Folders.displayName(games[current]).substringBefore(" (")
             canvas.drawText(

@@ -516,10 +516,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             val art = Scraper(this).art() + folders.art()
             val info = Scraper(this).info()
             val categories = all.associateWith { Category.of(Folders.displayName(it), info[it.name]?.genre) }
-            val counts = categories.values.groupingBy { it }.eachCount()
-            // A category that no longer has games (the folder changed) shows everything.
-            val category = libraryCategory?.takeIf { (counts[it] ?: 0) > 0 }
-            val games = if (category == null) all else all.filter { categories[it] == category }
+            val filter = libraryFilter
+            val games = gamesFor(filter, all, categories)
             runOnUiThread {
                 if (running || isFinishing) return@runOnUiThread
                 scrapedInfo = info
@@ -534,11 +532,19 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     selectedInfo = scrapedInfo[e.name]?.line()?.ifEmpty { null }
                     selectedScreens = Scraper(this).screens(Folders.displayName(e))
                     bottomScreen?.refresh()
-                }, category, counts, { c ->
-                    libraryCategory = c
-                    libraryPos = 0
-                    showLibrary()
-                })
+                }, filterLabel(filter), {
+                    // Counted when the menu opens, so favourites changed since are included.
+                    val counts = categories.values.groupingBy { it }.eachCount()
+                    val choices = ArrayList<LibraryView.Filter>()
+                    fun add(key: String?, label: String, n: Int) {
+                        choices += LibraryView.Filter(label, n, key == filter) { libraryFilter = key; libraryPos = 0; showLibrary() }
+                    }
+                    add(null, "All games", all.size)
+                    gamesFor(FAVORITES, all, categories).size.let { if (it > 0 || filter == FAVORITES) add(FAVORITES, "Favorites", it) }
+                    gamesFor(RECENT, all, categories).size.let { if (it > 0 || filter == RECENT) add(RECENT, "Recently played", it) }
+                    for (c in Category.entries) counts[c]?.let { add(c.name, c.label, it) }
+                    choices
+                }, MyGames.favorites(this))
                 library = view
                 setContentView(view)
                 if (games.isNotEmpty()) {
@@ -559,6 +565,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     private fun launch(entry: Folders.Entry) {
         library?.let { libraryPos = it.current }
+        MyGames.played(this, entry.name)
         val bios = folders.prepareBios()
         if (bios == null) { showSetup(); return }
         val rom = try { folders.prepareRom(entry) } catch (e: Exception) { Log.e(TAG, "copy failed", e); null }
@@ -684,15 +691,45 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             ?.let { n -> LibraryView.Mode.entries.firstOrNull { it.name == n } } ?: LibraryView.Mode.GRID
         set(m) { getSharedPreferences("settings", MODE_PRIVATE).edit().putString("library_view", m.name).apply() }
 
-    /** The library's category filter (null: every game). Remembered between runs. */
-    private var libraryCategory: Category?
+    /**
+     * The library's filter: a [Category] name, [FAVORITES] or [RECENT]; null shows every game.
+     * Remembered between runs.
+     */
+    private var libraryFilter: String?
         get() = getSharedPreferences("settings", MODE_PRIVATE).getString("library_category", null)
-            ?.let { n -> Category.entries.firstOrNull { it.name == n } }
-        set(c) {
+        set(f) {
             getSharedPreferences("settings", MODE_PRIVATE).edit().apply {
-                if (c == null) remove("library_category") else putString("library_category", c.name)
+                if (f == null) remove("library_category") else putString("library_category", f)
             }.apply()
         }
+
+    private fun filterLabel(f: String?): String? = when (f) {
+        null -> null
+        FAVORITES -> "Favorites"
+        RECENT -> "Recently played"
+        else -> Category.entries.firstOrNull { it.name == f }?.label
+    }
+
+    /** The games a filter shows. Recently played comes newest first; the rest keep folder order. */
+    private fun gamesFor(f: String?, all: List<Folders.Entry>, categories: Map<Folders.Entry, Category>): List<Folders.Entry> =
+        when (f) {
+            null -> all
+            FAVORITES -> MyGames.favorites(this).let { fav -> all.filter { it.name in fav } }
+            RECENT -> all.associateBy { it.name }.let { byName -> MyGames.recent(this).mapNotNull { byName[it] } }
+            else -> all.filter { categories[it]?.name == f }
+        }
+
+    /** Stars or unstars the highlighted game (Back menu, X in the library, or the bottom screen's star). */
+    fun toggleFavorite() {
+        val e = selectedEntry ?: return
+        val on = !MyGames.isFavorite(this, e.name)
+        MyGames.setFavorite(this, e.name, on)
+        library?.setFavorite(e, on)
+        bottomScreen?.refresh()
+        toast(if (on) "Added to favorites" else "Removed from favorites")
+    }
+
+    val selectedIsFavorite get() = selectedEntry?.let { MyGames.isFavorite(this, it.name) } == true
 
     /** CRT look for the game picture (scanlines, mask, curvature). Remembered between runs. */
     private var crt: Boolean
@@ -716,6 +753,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         } else {
             items += SettingsDrawer.Item("Back to ${if (library != null) "library" else "setup"}") { drawer.close() }
             if (library != null && selectedHasManual) items += SettingsDrawer.Item("Manual: ${selectedName?.substringBefore(" (")}") { openManual() }
+            if (library != null && selectedEntry != null) items += SettingsDrawer.Item(
+                if (selectedIsFavorite) "Remove from favorites" else "Add to favorites") { toggleFavorite(); drawer.close() }
             if (library != null) items += SettingsDrawer.Item(if (scraping) "Scraping…" else "Scrape art & info") { scrape() }
             if (library != null) items += SettingsDrawer.Item("View: ${libraryMode.label}") {
                 val all = LibraryView.Mode.entries
@@ -884,6 +923,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             if (event.action == KeyEvent.ACTION_UP) bottomScreen?.closeZoom()
             return true
         }
+        if (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_X && library?.parent != null) {
+            if (event.action == KeyEvent.ACTION_UP) toggleFavorite()
+            return true
+        }
         if (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && library?.parent != null) {
             if (event.action == KeyEvent.ACTION_UP && selectedHasManual) openManual()
             return true
@@ -952,6 +995,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         const val EXTRA_ROM = "rom"
         const val EXTRA_SETUP = "com.intvds.SETUP"
         private const val EXTRA_MOVED = "com.intvds.MOVED"
+        /** Library filters besides the categories. */
+        private const val FAVORITES = "FAVORITES"
+        private const val RECENT = "RECENT"
         private const val REQ_BIOS = 1
         private const val REQ_ROMS = 2
         private const val REQ_ART = 3

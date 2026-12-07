@@ -15,7 +15,7 @@ import android.widget.TextView
  * start it. Tapping the cover or a screenshot shows it full-screen; a tap or any button closes it. Keeping our own Activity on the bottom screen also keeps gamepad input in the app,
  * because the Thor sends the gamepad to whichever screen was touched last.
  */
-class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayout(context) {
+class GameInfoView(context: Context, private val onPlay: () -> Unit, private val onFavorite: () -> Unit = {}) : FrameLayout(context) {
 
     /** Thor-sized pixels scaled to this (keypad) screen (see [Ui]). */
     private val ku = Ui.sKeypad(context)
@@ -66,6 +66,19 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
     private val shotViews = List(2) {
         RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; radius = k(16).toFloat() }
     }
+    /** Tap to add the game to favourites, or take it off: a gold star when it's one, an outline when not. */
+    private val star = TextView(context).apply {
+        gravity = Gravity.CENTER
+        textSize = 30f
+        includeFontPadding = false
+        contentDescription = "Favorite"
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(Color.rgb(0x1A, 0x12, 0x0B))
+        }
+        setOnClickListener { onFavorite() }
+        visibility = GONE
+    }
     private var shownShots: List<Uri> = emptyList()
     private var shown: Uri? = null
 
@@ -85,6 +98,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
         }
         row.addView(col, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.58f))
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(star, LayoutParams(k(96), k(96), Gravity.TOP or Gravity.END).apply { topMargin = k(24); marginEnd = k(24) })
         addView(zoom, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         row.setOnClickListener { onPlay() }
         cover.setOnClickListener { shown?.let { openZoom(it, cover) } ?: onPlay() }
@@ -139,7 +153,10 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit) : FrameLayo
     }
 
     fun show(name: String?, art: Uri?, info: String? = null, screens: List<Uri> = emptyList(), manual: Boolean = false,
-             description: String? = null) {
+             description: String? = null, favorite: Boolean = false) {
+        star.visibility = if (name == null) GONE else VISIBLE
+        star.text = if (favorite) "★" else "☆"
+        star.setTextColor(if (favorite) Color.rgb(0xD9, 0xB4, 0x5A) else Color.rgb(0xB5, 0xA4, 0x8E))
         if (zoomed && shown != art) closeZoom()
         about.text = description.orEmpty()
         about.visibility = if (name == null || description.isNullOrEmpty()) GONE else VISIBLE

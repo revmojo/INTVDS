@@ -100,11 +100,14 @@ Library view: the button at the top right of the library (or Back › View) swit
 Carousel (one big cover in the middle; d-pad left/right, up/down jumps 5; tap the middle cover to
 play, a side one to move to it, or swipe) and List (a text list; left/right jumps 10). Remembered.
 
-Category filter: the funnel button beside it shows one category (Sports; Action & Arcade;
-Strategy, Simulation & RPGs; Racing; Board & Card Games; Gambling & Casino; Educational; Other),
-with each one's game count; the funnel turns gold while filtering. Remembered. Categories come
-from a built-in list of Intellivision titles (`Categories.kt`); other games use the genre
-scraping found, or Other.
+Filter: the funnel button beside it shows all games, Favorites, Recently played (newest first,
+the last 30 games started) or one category (Sports; Action & Arcade; Strategy, Simulation & RPGs;
+Racing; Board & Card Games; Gambling & Casino; Educational; Other), each with its game count; the
+funnel turns gold while filtering. Remembered. Categories come from a built-in list of
+Intellivision titles (`Categories.kt`); other games use the genre scraping found, or Other.
+
+Favorites: tap the star on the bottom screen, press X in the library, or use Back › Add to
+favorites. Favorites show a gold star on their cover.
 
 Picture shape: Back › Picture cycles through Fill (full height, square pixels, 352:224, the
 default), 4:3 (a classic TV shape, 1440x1080 on the Thor) and Integer (the largest whole-number

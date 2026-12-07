@@ -49,9 +49,9 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
         } else {
             if (info == null) {
                 keypad = null
-                info = GameInfoView(context) { game.playSelected() }.also { setContentView(it) }
+                info = GameInfoView(context, { game.playSelected() }, { game.toggleFavorite() }).also { setContentView(it) }
             }
-            info?.show(game.selectedName, game.selectedArt, game.selectedInfo, game.selectedScreens, game.selectedHasManual, game.selectedDescription)
+            info?.show(game.selectedName, game.selectedArt, game.selectedInfo, game.selectedScreens, game.selectedHasManual, game.selectedDescription, game.selectedIsFavorite)
         }
     }
 
