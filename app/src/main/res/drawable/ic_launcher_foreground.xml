@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon, foreground: a gold controller disc with the two screens inside (original art). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54.0,23.00 a31.00,31.00 0 1,0 0,62.00 a31.00,31.00 0 1,0 0,-62.00 Z" android:fillColor="#FF080605"/>
+    <path android:pathData="M54.0,23.00 a31.00,31.00 0 1,0 0,62.00 a31.00,31.00 0 1,0 0,-62.00 Z" android:strokeWidth="3.1525423728813564">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="41.60" android:startY="23.00" android:endX="66.40" android:endY="85.00">
+                <item android:offset="0" android:color="#FFD9B45A"/>
+                <item android:offset="0.3" android:color="#FFD9B45A"/>
+                <item android:offset="0.5" android:color="#FFFFFFFF"/>
+                <item android:offset="0.7" android:color="#FFD9B45A"/>
+                <item android:offset="1" android:color="#FFD9B45A"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M54.0,31.93 a22.07,22.07 0 1,0 0,44.14 a22.07,22.07 0 1,0 0,-44.14 Z" android:strokeWidth="1.0508474576271187">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="41.60" android:startY="23.00" android:endX="66.40" android:endY="85.00">
+                <item android:offset="0" android:color="#FFD9B45A"/>
+                <item android:offset="0.3" android:color="#FFD9B45A"/>
+                <item android:offset="0.5" android:color="#FFFFFFFF"/>
+                <item android:offset="0.7" android:color="#FFD9B45A"/>
+                <item android:offset="1" android:color="#FFD9B45A"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M80.53,52.42 a1.58,1.58 0 1,0 0,3.15 a1.58,1.58 0 1,0 0,-3.15 Z M78.51,63.23 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M72.76,71.84 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M64.15,77.59 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M54.00,78.96 a1.58,1.58 0 1,0 0,3.15 a1.58,1.58 0 1,0 0,-3.15 Z M43.85,77.59 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M35.24,71.84 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M29.49,63.23 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M27.47,52.42 a1.58,1.58 0 1,0 0,3.15 a1.58,1.58 0 1,0 0,-3.15 Z M29.49,42.93 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M35.24,34.32 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M43.85,28.57 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M54.00,25.89 a1.58,1.58 0 1,0 0,3.15 a1.58,1.58 0 1,0 0,-3.15 Z M64.15,28.57 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M72.76,34.32 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z M78.51,42.93 a0.92,0.92 0 1,0 0,1.84 a0.92,0.92 0 1,0 0,-1.84 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="41.60" android:startY="23.00" android:endX="66.40" android:endY="85.00">
+                <item android:offset="0" android:color="#FFD9B45A"/>
+                <item android:offset="0.3" android:color="#FFD9B45A"/>
+                <item android:offset="0.5" android:color="#FFFFFFFF"/>
+                <item android:offset="0.7" android:color="#FFD9B45A"/>
+                <item android:offset="1" android:color="#FFD9B45A"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M42.97,38.76 H65.03 A2.10,2.10 0 0,1 67.14,40.86 V51.90 A2.10,2.10 0 0,1 65.03,54.00 H42.97 A2.10,2.10 0 0,1 40.86,51.90 V40.86 A2.10,2.10 0 0,1 42.97,38.76 Z" android:fillColor="#FF14110D"/>
+    <path android:pathData="M45.59,56.63 H62.41 A2.10,2.10 0 0,1 64.51,58.73 V67.66 A2.10,2.10 0 0,1 62.41,69.76 H45.59 A2.10,2.10 0 0,1 43.49,67.66 V58.73 A2.10,2.10 0 0,1 45.59,56.63 Z" android:fillColor="#FF14110D"/>
+    <path android:pathData="M42.97,38.76 H65.03 A2.10,2.10 0 0,1 67.14,40.86 V51.90 A2.10,2.10 0 0,1 65.03,54.00 H42.97 A2.10,2.10 0 0,1 40.86,51.90 V40.86 A2.10,2.10 0 0,1 42.97,38.76 Z" android:strokeWidth="1.3135593220338984">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="41.60" android:startY="23.00" android:endX="66.40" android:endY="85.00">
+                <item android:offset="0" android:color="#FFD9B45A"/>
+                <item android:offset="0.3" android:color="#FFD9B45A"/>
+                <item android:offset="0.5" android:color="#FFFFFFFF"/>
+                <item android:offset="0.7" android:color="#FFD9B45A"/>
+                <item android:offset="1" android:color="#FFD9B45A"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M45.59,56.63 H62.41 A2.10,2.10 0 0,1 64.51,58.73 V67.66 A2.10,2.10 0 0,1 62.41,69.76 H45.59 A2.10,2.10 0 0,1 43.49,67.66 V58.73 A2.10,2.10 0 0,1 45.59,56.63 Z" android:strokeWidth="1.3135593220338984">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="41.60" android:startY="23.00" android:endX="66.40" android:endY="85.00">
+                <item android:offset="0" android:color="#FFD9B45A"/>
+                <item android:offset="0.3" android:color="#FFD9B45A"/>
+                <item android:offset="0.5" android:color="#FFFFFFFF"/>
+                <item android:offset="0.7" android:color="#FFD9B45A"/>
+                <item android:offset="1" android:color="#FFD9B45A"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
