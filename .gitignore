@@ -11,3 +11,6 @@ local.properties
 exec.bin
 grom.bin
 thor_*.png
+# Signing keys stay out of the repo
+*.jks
+*.keystore

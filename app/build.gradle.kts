@@ -31,10 +31,24 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // Release signing key, from ~/.gradle/gradle.properties (never in the repo):
+    //   intvds.release.storeFile=...  intvds.release.storePassword=...
+    //   intvds.release.keyAlias=...   intvds.release.keyPassword=...
+    // Without those, release builds fall back to the debug key.
+    val releaseStoreFile = providers.gradleProperty("intvds.release.storeFile").orNull
+    if (releaseStoreFile != null) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseStoreFile)
+            storePassword = providers.gradleProperty("intvds.release.storePassword").get()
+            keyAlias = providers.gradleProperty("intvds.release.keyAlias").get()
+            keyPassword = providers.gradleProperty("intvds.release.keyPassword").get()
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
