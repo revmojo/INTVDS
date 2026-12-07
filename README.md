@@ -11,6 +11,9 @@ second Activity: the Thor plays any app with an activity on the bottom screen at
 often low, bottom-screen volume.) Dual-screen only: with no second built-in
 screen the app shows a "dual-screen device required" notice.
 
+**Tested only on the AYN Thor Base model.** Other Thor models and other dual-screen handhelds
+may work, but haven't been tried.
+
 ## Screenshots and video
 
 Screenshots and a walkthrough video are coming soon.
