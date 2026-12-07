@@ -26,6 +26,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     private var running = false
     val inGame get() = running
+    /** The step-by-step setup is on the top screen (the bottom screen shows the animated logo). */
+    val inSetup get() = !running && wizardStep >= 0
     var selectedName: String? = null
         private set
     var selectedArt: android.net.Uri? = null
@@ -261,6 +263,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         hideSystemBars()
         setContentView(root)
         wizardStep = i   // setContentView paths may reset it
+        showKeypad()
+        bottomScreen?.refresh()
         (if (canGo && firstFocus == null) next else firstFocus ?: next).requestFocus()
         bottomScreen?.refresh()
     }
@@ -297,6 +301,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun showSetup() {
         library = null
         wizardStep = -1
+        bottomScreen?.refresh()   // the setup animation, if it was showing, gives way
         val bios = folders.get(Folders.Kind.BIOS)
         val roms = folders.get(Folders.Kind.ROMS)
         val biosOk = folders.biosReady()
@@ -626,7 +631,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         resumed = true
         hideSystemBars()
         if (running && !menuOpen && !manualOpen) Native.setPaused(false)
-        if (running || library != null) showKeypad()
+        if (running || library != null || wizardStep >= 0) showKeypad()
     }
 
     override fun onPause() {
@@ -643,7 +648,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity && (running || library != null)) showKeypad()
+        if (isTopResumedActivity && (running || library != null || wizardStep >= 0)) showKeypad()
     }
 
     override fun onDestroy() {

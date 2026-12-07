@@ -23,6 +23,7 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
 
     private var keypad: KeypadView? = null
     private var info: GameInfoView? = null
+    private var intro: IntroView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,14 +42,19 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
 
     /** Matches the bottom screen to what the top screen is doing. */
     fun refresh() {
-        if (game.inGame) {
+        if (game.inSetup) {
+            if (intro == null) {
+                keypad = null; info = null
+                intro = IntroView(context).also { setContentView(it) }
+            }
+        } else if (game.inGame) {
             if (keypad == null) {
-                info = null
+                info = null; intro = null
                 keypad = KeypadView(context).also { setContentView(it); it.setOverlays(game.currentOverlays) }
             }
         } else {
             if (info == null) {
-                keypad = null
+                keypad = null; intro = null
                 info = GameInfoView(context, { game.playSelected() }, { game.toggleFavorite() }).also { setContentView(it) }
             }
             info?.show(game.selectedName, game.selectedArt, game.selectedInfo, game.selectedScreens, game.selectedHasManual, game.selectedDescription, game.selectedIsFavorite)
