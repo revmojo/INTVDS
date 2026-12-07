@@ -32,8 +32,8 @@ object Controller {
     @Synchronized fun setPlayer(p: Int) {
         if (p == player) return
         Native.setPad(player, 0, 0, 0)
-        main.removeCallbacks(delayedRelease)
-        Native.setKeypad(player, -1)
+        main.removeCallbacks(delayedRelease); main.removeCallbacks(delayedPress); pendingPress = -1
+        send(-1)
         player = p
         push()
         listener?.invoke()
@@ -41,26 +41,49 @@ object Controller {
 
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var pressedAt = 0L
-    private val delayedRelease = Runnable { synchronized(this) { if (keypad < 0) Native.setKeypad(player, -1) } }
+    private var sentKey = -1         // what the core currently sees (-1 = no key)
+    private var pendingPress = -1    // a press waiting out a short release gap
+    private val delayedRelease = Runnable { synchronized(this) { if (keypad < 0) send(-1) } }
+    private val delayedPress = Runnable { synchronized(this) { if (pendingPress >= 0 && keypad == pendingPress) press(pendingPress); pendingPress = -1 } }
 
     /**
-     * The core samples the keypad once per frame, so a tap shorter than a frame could be missed.
-     * GUESS: hold every press for at least 50 ms (3 frames).
+     * Games read the keypad through their own debounce: Night Stalker ignores a key that is down
+     * for fewer than about 8 frames (tested in the desktop harness, 2026-12-07). A finger tap on
+     * glass is often shorter than that, so every press is held for at least MIN_HOLD_MS.
+     * If a new tap of the same key arrives while the previous one is still being held out, the
+     * core needs to see a release in between, or the game treats both taps as one long press.
      */
     @Synchronized fun setKeypad(index: Int) {
         keypad = index
         main.removeCallbacks(delayedRelease)
+        main.removeCallbacks(delayedPress)
+        pendingPress = -1
         if (index >= 0) {
-            pressedAt = android.os.SystemClock.uptimeMillis()
-            Native.setKeypad(player, index)
+            if (sentKey == index) {
+                // Still held out from the last tap: release, then press again after a short gap.
+                send(-1)
+                pendingPress = index
+                main.postDelayed(delayedPress, RELEASE_GAP_MS)
+            } else press(index)
         } else {
             val held = android.os.SystemClock.uptimeMillis() - pressedAt
-            if (held >= MIN_HOLD_MS) Native.setKeypad(player, -1)
+            if (sentKey < 0 || held >= MIN_HOLD_MS) send(-1)
             else main.postDelayed(delayedRelease, MIN_HOLD_MS - held)
         }
     }
 
-    private const val MIN_HOLD_MS = 50L
+    private fun press(index: Int) {
+        pressedAt = android.os.SystemClock.uptimeMillis()
+        send(index)
+    }
+
+    private fun send(index: Int) {
+        sentKey = index
+        Native.setKeypad(player, index)
+    }
+
+    private const val MIN_HOLD_MS = 150L    // about 9 frames
+    private const val RELEASE_GAP_MS = 50L  // about 3 frames; games needed only 1 in testing
 
     @Synchronized fun setTouchPause(down: Boolean) {
         touchBits = if (down) 1 shl START else 0
@@ -118,8 +141,8 @@ object Controller {
     /** Clears held buttons, e.g. when the game loses the screen. */
     @Synchronized fun releaseAll() {
         keyBits = 0; hatBits = 0; touchBits = 0; lx = 0; ly = 0; keypad = -1
-        main.removeCallbacks(delayedRelease)
-        Native.setKeypad(player, -1)
+        main.removeCallbacks(delayedRelease); main.removeCallbacks(delayedPress); pendingPress = -1
+        send(-1)
         push()
     }
 
