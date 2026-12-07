@@ -21,7 +21,12 @@ object Shine {
      * A shader for a ring around [r]. Normally the shine runs top to bottom; [horizontal] runs it
      * left to right instead, for wide rows and buttons. Either way it is tilted a little.
      */
-    fun shader(r: RectF, horizontal: Boolean = false): Shader = if (horizontal) LinearGradient(
+    fun shader(r: RectF, horizontal: Boolean = false, flipped: Boolean = false): Shader = if (flipped) LinearGradient(
+        // The opposite of the horizontal shine: white at the ends, gold in the middle, tilted the other way.
+        r.left, r.centerY() + r.height() * 0.6f, r.right, r.centerY() - r.height() * 0.6f,
+        intArrayOf(Color.WHITE, GOLD, GOLD, GOLD, Color.WHITE), floatArrayOf(0f, 0.3f, 0.5f, 0.7f, 1f),
+        Shader.TileMode.CLAMP
+    ) else if (horizontal) LinearGradient(
         r.left, r.centerY() - r.height() * 0.6f, r.right, r.centerY() + r.height() * 0.6f,
         intArrayOf(GOLD, GOLD, Color.WHITE, GOLD, GOLD), floatArrayOf(0f, 0.12f, 0.5f, 0.88f, 1f),
         Shader.TileMode.CLAMP
@@ -71,12 +76,12 @@ class ShineRing(
 }
 
 /**
- * A solid gold button face with [Shine] across it, left to right, and an optional outline of
- * [ring] pixels in [ringColor] (for focus).
+ * A solid gold button face with [Shine] across it, left to right, and an optional [ring] pixels
+ * wide (for focus) whose shine is tilted the other way, so the two cross.
  */
-class ShineFill(private val corner: Float, private val ring: Float = 0f, ringColor: Int = Color.TRANSPARENT) : Drawable() {
+class ShineFill(private val corner: Float, private val ring: Float = 0f) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ring; color = ringColor }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ring }
     private val r = RectF()
     private val inner = RectF()
 
@@ -84,6 +89,7 @@ class ShineFill(private val corner: Float, private val ring: Float = 0f, ringCol
         r.set(bounds)
         inner.set(bounds); inner.inset(ring / 2, ring / 2)
         paint.shader = Shine.shader(r, horizontal = true)
+        ringPaint.shader = Shine.shader(inner, horizontal = true, flipped = true)
     }
 
     override fun draw(canvas: Canvas) {

@@ -278,8 +278,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val corner = d(16).toFloat()
         background = android.graphics.drawable.StateListDrawable().apply {
             if (primary) {
-                // Solid gold with the same shine as the highlights; a dark inner ring when focused.
-                addState(intArrayOf(android.R.attr.state_focused), ShineFill(corner, 5f, Color.rgb(0x2A, 0x1B, 0x10)))
+                // Solid gold with the same shine as the highlights; a shining ring, tilted the other way, when focused.
+                addState(intArrayOf(android.R.attr.state_focused), ShineFill(corner, 7f))
                 addState(intArrayOf(), ShineFill(corner))
             } else {
                 val fill = Color.argb(120, 0, 0, 0)
