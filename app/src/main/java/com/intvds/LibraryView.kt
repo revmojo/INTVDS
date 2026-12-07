@@ -41,7 +41,7 @@ class LibraryView(
     private val filterLabel: String? = null,
     /** The filter menu: every game, favourites, recently played and the categories. */
     private val filters: () -> List<Filter> = { emptyList() },
-    /** File names of favourite games, marked with a star. */
+    /** File names of favourite games, marked with a heart. */
     favorites: Set<String> = emptySet(),
 ) : LinearLayout(context) {
 
@@ -49,7 +49,7 @@ class LibraryView(
 
     private val favorites = favorites.toMutableSet()
 
-    /** Stars or unstars a game's tile without rebuilding the library. */
+    /** Hearts or unhearts a game's tile without rebuilding the library. */
     fun setFavorite(e: Folders.Entry, on: Boolean) {
         if (on) favorites += e.name else favorites -= e.name
         (grid.adapter as? BaseAdapter)?.notifyDataSetChanged()
@@ -339,13 +339,13 @@ class LibraryView(
             val game = games[p]
             if (mode == Mode.LIST) {
                 val row = convert as? Row ?: Row(context)
-                row.bind((if (game.name in favorites) "★  " else "") + Folders.displayName(game))
+                row.bind((if (game.name in favorites) "♥  " else "") + Folders.displayName(game))
                 row.setHighlighted(p == current)
                 return row
             }
             val tile = convert as? Tile ?: Tile(context)
             tile.bind(Folders.displayName(game), art[key(game)])
-            tile.star.visibility = if (game.name in favorites) VISIBLE else GONE
+            tile.heart.visibility = if (game.name in favorites) VISIBLE else GONE
             tile.setHighlighted(p == current)
             return tile
         }
@@ -372,10 +372,10 @@ class LibraryView(
             setPadding(d(4), d(10), d(4), 0)
         }
         private val ring = ShineRing(d(26).toFloat(), 8f)
-        /** Shown on favourites: a gold star in a dark circle (a fixed square, so it stays round). */
-        private val starSize = d(if (mode == Mode.LARGE) 52 else 40)
-        val star = View(context).apply {
-            background = StarBadge()
+        /** Shown on favourites: a gold heart in a dark circle (a fixed square, so it stays round). */
+        private val heartSize = d(if (mode == Mode.LARGE) 52 else 40)
+        val heart = View(context).apply {
+            background = HeartBadge()
             visibility = GONE
         }
         private var boundUri: Uri? = null
@@ -388,7 +388,7 @@ class LibraryView(
             frame.setPadding(d(6), d(6), d(6), d(6))
             frame.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
             frame.addView(image, FrameLayout.LayoutParams(-1, -1))
-            frame.addView(star, FrameLayout.LayoutParams(starSize, starSize, Gravity.TOP or Gravity.END).apply {
+            frame.addView(heart, FrameLayout.LayoutParams(heartSize, heartSize, Gravity.TOP or Gravity.END).apply {
                 topMargin = d(8); marginEnd = d(8)
             })
             addView(frame, LayoutParams(-1, artH))
@@ -474,7 +474,7 @@ class LibraryView(
             color = GOLD; style = android.graphics.Paint.Style.STROKE; strokeWidth = 8f
         }
         private val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        private val badge = StarBadge()
+        private val badge = HeartBadge()
         private val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = CREAM; textAlign = android.graphics.Paint.Align.CENTER; textSize = 40f
         }

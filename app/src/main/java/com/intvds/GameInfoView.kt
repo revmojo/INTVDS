@@ -66,10 +66,10 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit, private val
     private val shotViews = List(2) {
         RoundedImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START; adjustViewBounds = true; radius = k(16).toFloat() }
     }
-    /** Tap to add the game to favourites, or take it off: a gold star when it's one, an outline when not. */
-    private val starBadge = StarBadge()
-    private val star = android.view.View(context).apply {
-        background = starBadge
+    /** Tap to add the game to favourites, or take it off: a gold heart when it's one, an outline when not. */
+    private val heartBadge = HeartBadge()
+    private val heart = android.view.View(context).apply {
+        background = heartBadge
         contentDescription = "Favorite"
         setOnClickListener { onFavorite() }
         visibility = GONE
@@ -93,7 +93,7 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit, private val
         }
         row.addView(col, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.58f))
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(star, LayoutParams(k(96), k(96), Gravity.TOP or Gravity.END).apply { topMargin = k(24); marginEnd = k(24) })
+        addView(heart, LayoutParams(k(96), k(96), Gravity.TOP or Gravity.END).apply { topMargin = k(24); marginEnd = k(24) })
         addView(zoom, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         row.setOnClickListener { onPlay() }
         cover.setOnClickListener { shown?.let { openZoom(it, cover) } ?: onPlay() }
@@ -149,9 +149,9 @@ class GameInfoView(context: Context, private val onPlay: () -> Unit, private val
 
     fun show(name: String?, art: Uri?, info: String? = null, screens: List<Uri> = emptyList(), manual: Boolean = false,
              description: String? = null, favorite: Boolean = false) {
-        star.visibility = if (name == null) GONE else VISIBLE
-        starBadge.filled = favorite
-        star.invalidate()
+        heart.visibility = if (name == null) GONE else VISIBLE
+        heartBadge.filled = favorite
+        heart.invalidate()
         if (zoomed && shown != art) closeZoom()
         about.text = description.orEmpty()
         about.visibility = if (name == null || description.isNullOrEmpty()) GONE else VISIBLE

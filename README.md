@@ -106,8 +106,8 @@ Racing; Board & Card Games; Gambling & Casino; Educational; Other), each with it
 funnel turns gold while filtering. Remembered. Categories come from a built-in list of
 Intellivision titles (`Categories.kt`); other games use the genre scraping found, or Other.
 
-Favorites: tap the star on the bottom screen, press X in the library, or use Back › Add to
-favorites. Favorites show a gold star on their cover.
+Favorites: tap the heart on the bottom screen, press X in the library, or use Back › Add to
+favorites. Favorites show a gold heart on their cover.
 
 Picture shape: Back › Picture cycles through Fill (full height, square pixels, 352:224, the
 default), 4:3 (a classic TV shape, 1440x1080 on the Thor) and Integer (the largest whole-number

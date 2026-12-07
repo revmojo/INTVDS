@@ -719,7 +719,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             else -> all.filter { categories[it]?.name == f }
         }
 
-    /** Stars or unstars the highlighted game (Back menu, X in the library, or the bottom screen's star). */
+    /** Adds or removes the highlighted game from favourites (Back menu, X in the library, or the bottom screen's heart). */
     fun toggleFavorite() {
         val e = selectedEntry ?: return
         val on = !MyGames.isFavorite(this, e.name)
