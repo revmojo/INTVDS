@@ -21,22 +21,11 @@ import kotlin.math.sin
  * sweeps across the gold and a light circles the studs, like a finger going round the disc.
  */
 class IntroView(context: Context) : View(context) {
-    private val u = Ui.sKeypad(context)
-
     private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x08, 0x06, 0x05) }
     private val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x14, 0x11, 0x0D) }
     private val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val goldFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = HeaderFont.get(context)
-        color = Color.rgb(0xF1, 0xE7, 0xD6)
-    }
-    private val sub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        color = Color.rgb(0xB5, 0xA4, 0x8E)
-    }
     private val oval = RectF()
     private val rect = RectF()
     private val shineMatrix = Matrix()
@@ -67,8 +56,8 @@ class IntroView(context: Context) : View(context) {
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f
-        val cy = height * 0.43f
-        val r = min(width, height) * 0.3f
+        val cy = height / 2f
+        val r = min(width, height) * 0.36f
         val k = r / 118f   // the icon was drawn on a 118-unit disc
 
         // The shine: a gold-white-gold band that sweeps across every few seconds once the disc is in.
@@ -126,11 +115,5 @@ class IntroView(context: Context) : View(context) {
             glass.alpha = 255; gold.alpha = 255
         }
 
-        // Name and a line underneath, fading in last.
-        val words = phase(1.6f, 0.8f)
-        title.textSize = 64 * u; title.alpha = (255 * words).toInt()
-        c.drawText("INTVDS", cx, cy + r + 120 * u, title)
-        sub.textSize = 30 * u; sub.alpha = (255 * words).toInt()
-        c.drawText("Follow the steps on the top screen to get set up", cx, cy + r + 180 * u, sub)
     }
 }
