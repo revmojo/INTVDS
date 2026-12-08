@@ -13,13 +13,13 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * Intellivision hand-controller keypad: a 3x4 grid (1-9, Clear, 0, Enter) in the middle,
- * a P1/P2 switch on the left and a Pause button on the right.
+ * Intellivision hand-controller keypad: a 3x4 grid (1-9, Clear, 0, Enter) in the middle.
+ * Switching player and pausing are in the Back menu.
  *
  * With a controller overlay for the game, the card is drawn in the middle at full height and
  * the keys become touch areas over the spots printed on it (pressed ones light up). A game
  * with several cards (e.g. [Left] and [Right]) shows the one for the current player; the
- * Card button under the player switch steps through them.
+ * Card button left of the card steps through them.
  * The real controller can only report one key at a time: with several fingers down, the most
  * recently pressed key wins, and lifting it falls back to a key that is still held.
  */
@@ -50,13 +50,10 @@ class KeypadView(context: Context) : View(context) {
     /** The screen colour behind the card: the card's own background, sampled from its edges. */
     private var wood: Bitmap? = null
     private var overlayLoading: Overlays.Overlay? = null
-    private val playerRect = RectF()
-    private val pauseRect = RectF()
 
     private val pointerKey = HashMap<Int, Int>()   // pointer id -> key index (-1 = none)
     private val pressOrder = ArrayList<Int>()      // pointer ids, oldest first
     private var activeKey = -1
-    private var pausePointer = -1
 
     private val gold = Color.rgb(0xD9, 0xB4, 0x5A)
     private val bg = Color.BLACK
@@ -80,7 +77,6 @@ class KeypadView(context: Context) : View(context) {
     private var cardShader: android.graphics.BitmapShader? = null
     private var cardShaderFor: Bitmap? = null
     private val cardMatrix = android.graphics.Matrix()
-    private val tiny = Paint(small).apply { alpha = 170 }
 
     init {
         Controller.listener = { post { if (overlays.size > 1 && Controller.player != overlayPlayer) pickForPlayer(); invalidate() } }
@@ -130,7 +126,7 @@ class KeypadView(context: Context) : View(context) {
         // Grid: 3 columns x 4 rows, keys slightly wider than tall, centred.
         val pad = h * 0.05f
         val gridH = h - 2 * pad
-        val cellW = minOf(gridH / 4f * 1.25f, w * 0.6f / 3f)
+        val cellW = minOf(gridH / 4f * 1.25f, w * 0.9f / 3f)
         // In a narrow, tall area (a phone upright) the keys don't grow much taller than wide.
         val cellH = minOf(gridH / 4f, cellW * 1.1f)
         val gridW = cellW * 3f
@@ -142,14 +138,8 @@ class KeypadView(context: Context) : View(context) {
             val g = minOf(cellW, cellH) * 0.06f
             keyRects[i].set(cx + g, cy + g, cx + cellW - g, cy + cellH - g)
         }
-        val side = (w - gridW) / 2f
-        val bw = minOf(side * 0.8f, cellH * 1.6f)   // not stretched when the keypad area is wide
-        val bh = minOf(h * 0.24f, bw * 1.1f)
-        playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
-        pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)
         text.textSize = minOf(cellH * 0.34f, cellW * 0.5f)
-        small.textSize = minOf(cellH * 0.16f, cellW * 0.2f, bw * 0.2f)
-        tiny.textSize = minOf(cellH * 0.11f, bw * 0.13f)
+        small.textSize = minOf(cellH * 0.16f, cellW * 0.2f)
         for (i in 0 until 12) hitRects[i].set(keyRects[i])
     }
 
@@ -183,13 +173,11 @@ class KeypadView(context: Context) : View(context) {
         val side = cardRect.left
         val bw = minOf(side * 0.84f, ch * 0.3f)
         val bh = minOf(h * 0.22f, bw * 1.1f)
-        playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
-        pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)
-        val gap = bh * 0.25f
-        cardSwitchRect.set(playerRect.left, playerRect.bottom + gap, playerRect.right, playerRect.bottom + gap + bh * 0.7f)
+        // Games with several cards: a button left of the card steps through them.
+        val ch2 = bh * 0.7f
+        cardSwitchRect.set((side - bw) / 2f, (h - ch2) / 2f, (side + bw) / 2f, (h + ch2) / 2f)
         text.textSize = bw * 0.34f
         small.textSize = bw * 0.17f
-        tiny.textSize = bw * 0.13f
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -225,9 +213,7 @@ class KeypadView(context: Context) : View(context) {
                 canvas.drawRoundRect(r, 30f, 30f, pressRing)
             }
             // Games with several cards: which one is showing; tap to switch.
-            if (overlays.size > 1) drawButton(canvas, cardSwitchRect, "CARD ${overlayIndex + 1}/${overlays.size}", "", false)
-            drawButton(canvas, playerRect, "P${Controller.player + 1}", "switch", false)
-            drawButton(canvas, pauseRect, "PAUSE", "", pausePointer >= 0)
+            if (overlays.size > 1) drawButton(canvas, cardSwitchRect, "CARD ${overlayIndex + 1}/${overlays.size}")
             return
         }
         val grid = RectF(keyRects[0].left, keyRects[0].top, keyRects[11].right, keyRects[11].bottom)
@@ -240,16 +226,13 @@ class KeypadView(context: Context) : View(context) {
             val p = if (labels[i].length > 1) small else text
             canvas.drawText(labels[i], r.centerX(), r.centerY() - (p.descent() + p.ascent()) / 2, p)
         }
-        drawButton(canvas, playerRect, "P${Controller.player + 1}", "switch", false)
-        drawButton(canvas, pauseRect, "PAUSE", "", pausePointer >= 0)
     }
 
-    private fun drawButton(c: Canvas, r: RectF, label: String, sub: String, down: Boolean) {
-        c.drawRoundRect(r, 24f, 24f, if (down) keyDown else keyFill)
+    private fun drawButton(c: Canvas, r: RectF, label: String) {
+        c.drawRoundRect(r, 24f, 24f, keyFill)
         c.drawRoundRect(r, 24f, 24f, stroke)
         val p = if (label.length > 2) small else text
         c.drawText(label, r.centerX(), r.centerY() - (p.descent() + p.ascent()) / 2, p)
-        if (sub.isNotEmpty()) c.drawText(sub, r.centerX(), r.bottom - tiny.textSize * 0.8f, tiny)
     }
 
     private fun keyAt(x: Float, y: Float): Int = hitRects.indexOfFirst { it.contains(x, y) }
@@ -261,19 +244,9 @@ class KeypadView(context: Context) : View(context) {
                 val id = e.getPointerId(i)
                 val x = e.getX(i); val y = e.getY(i)
                 when {
-                    playerRect.contains(x, y) -> {
-                        Controller.setKeypad(-1)
-                        Controller.setPlayer(1 - Controller.player)
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
                     overlayBitmap != null && overlays.size > 1 && cardSwitchRect.contains(x, y) -> {
                         overlayIndex = (overlayIndex + 1) % overlays.size
                         loadOverlay()
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
-                    pauseRect.contains(x, y) -> {
-                        pausePointer = id
-                        Controller.setTouchPause(true)
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     }
                     else -> {
@@ -299,11 +272,9 @@ class KeypadView(context: Context) : View(context) {
                     (0 until e.pointerCount).map { e.getPointerId(it) } else listOf(e.getPointerId(e.actionIndex))
                 for (id in ids) {
                     pointerKey.remove(id); pressOrder.remove(id)
-                    if (id == pausePointer) { pausePointer = -1; Controller.setTouchPause(false) }
                 }
                 if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) {
                     pointerKey.clear(); pressOrder.clear()
-                    if (pausePointer >= 0) { pausePointer = -1; Controller.setTouchPause(false) }
                 }
             }
         }

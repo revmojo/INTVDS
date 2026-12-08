@@ -85,7 +85,8 @@ For tests, with folders already set:
 Gamepad (either screen; Thor routes it to the last-touched screen): d-pad or left stick = disc
 (stick gives 16 directions), A = right action, B = left action, X = top action, Y = last keypad key,
 Start = pause, Select = swap controllers, L2/R2 = Clear/Enter, L3/R3 = 0/5.
-Keypad screen: 12 keys, P1/P2 switch (moves gamepad and keypad together), Pause. Back opens the settings menu.
+Keypad screen: 12 keys. Back opens the settings menu, which also has Switch to P1/P2 (moves gamepad
+and keypad together) and Pause (the game's own pause, like Start).
 Single-screen devices without a controller: on-screen disc (16 directions, like the left stick) and
 Top / Left / Right action buttons beside the keypad.
 

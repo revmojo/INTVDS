@@ -835,6 +835,20 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val items = ArrayList<SettingsDrawer.Item>()
         if (running) {
             items += SettingsDrawer.Item("Resume game") { drawer.close() }
+            items += SettingsDrawer.Item("Switch to P${2 - Controller.player}") {
+                Controller.setKeypad(-1)
+                Controller.setPlayer(1 - Controller.player)
+                drawer.close()
+                toast("Playing as P${Controller.player + 1}")
+            }
+            items += SettingsDrawer.Item("Pause") {
+                // The game's own pause (Start on a controller), pressed once as the menu closes.
+                drawer.close()
+                window.decorView.postDelayed({
+                    Controller.setTouchPause(true)
+                    window.decorView.postDelayed({ Controller.setTouchPause(false) }, 150)
+                }, 300)
+            }
             items += SettingsDrawer.Item("Save state") { saveState() }
             items += SettingsDrawer.Item(if (currentGame?.let(folders::stateExists) == true) "Load state" else "Load state (empty)") { loadState() }
             if (currentFile?.let { scrapedInfo[it]?.manual } != null) items += SettingsDrawer.Item("Manual") { openManual() }
