@@ -21,13 +21,12 @@ import android.view.WindowManager
  */
 class BottomScreen(private val game: GameActivity, display: Display) : Presentation(game, display) {
 
-    private var keypad: KeypadView? = null
-    private var info: GameInfoView? = null
-    private var intro: IntroView? = null
+    private val pane = SecondPane(game, context)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContentView(pane)
         refresh()
     }
 
@@ -41,29 +40,11 @@ class BottomScreen(private val game: GameActivity, display: Display) : Presentat
     }
 
     /** Matches the bottom screen to what the top screen is doing. */
-    fun refresh() {
-        if (game.inSetup) {
-            if (intro == null) {
-                keypad = null; info = null
-                intro = IntroView(context).also { setContentView(it) }
-            }
-        } else if (game.inGame) {
-            if (keypad == null) {
-                info = null; intro = null
-                keypad = KeypadView(context).also { setContentView(it); it.setOverlays(game.currentOverlays) }
-            }
-        } else {
-            if (info == null) {
-                keypad = null; intro = null
-                info = GameInfoView(context, { game.playSelected() }, { game.toggleFavorite() }).also { setContentView(it) }
-            }
-            info?.show(game.selectedName, game.selectedArt, game.selectedInfo, game.selectedScreens, game.selectedHasManual, game.selectedDescription, game.selectedIsFavorite)
-        }
-    }
+    fun refresh() = pane.refresh()
 
     /** A cover or screenshot is open full-screen in the library. */
-    val zoomed get() = info?.zoomed == true
-    fun closeZoom() { info?.closeZoom() }
+    val zoomed get() = pane.zoomed
+    fun closeZoom() = pane.closeZoom()
 
     override fun onStop() {
         super.onStop()

@@ -75,17 +75,33 @@ object Displays {
 }
 
 object Ui {
+    /**
+     * On a single-screen device (a foldable, see [SplitLayout]) the game and keypad share one
+     * window, so each gets the size of its own part of it rather than the whole display.
+     * Null on a dual-screen device, where each has a display to itself.
+     */
+    @Volatile var gameArea: android.util.Size? = null
+    @Volatile var keypadArea: android.util.Size? = null
+
     /** For views on the game screen. */
     fun s(context: Context): Float {
         val m = context.resources.displayMetrics
-        return minOf(maxOf(m.widthPixels, m.heightPixels) / 1920f, minOf(m.widthPixels, m.heightPixels) / 1080f)
+        val w = gameArea?.width ?: m.widthPixels
+        val h = gameArea?.height ?: m.heightPixels
+        return minOf(maxOf(w, h) / 1920f, minOf(w, h) / 1080f)
     }
 
     /** For views on the keypad screen. */
     fun sKeypad(context: Context): Float {
         val m = context.resources.displayMetrics
-        return minOf(m.widthPixels / 1240f, m.heightPixels / 1080f)
+        val w = keypadArea?.width ?: m.widthPixels
+        val h = keypadArea?.height ?: m.heightPixels
+        // A tall keypad area (a phone held upright, a foldable's cover screen) scales by its width.
+        return if (keypadArea != null && h > w) minOf(w / 1080f, h / 1240f) else minOf(w / 1240f, h / 1080f)
     }
+
+    /** Width of the game's part of the screen, in pixels. */
+    fun gameWidth(context: Context) = gameArea?.width ?: context.resources.displayMetrics.widthPixels
 
     fun px(context: Context, thorPx: Int) = Math.round(thorPx * s(context))
 }

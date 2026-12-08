@@ -130,23 +130,25 @@ class KeypadView(context: Context) : View(context) {
         // Grid: 3 columns x 4 rows, keys slightly wider than tall, centred.
         val pad = h * 0.05f
         val gridH = h - 2 * pad
-        val cellH = gridH / 4f
-        val cellW = minOf(cellH * 1.25f, w * 0.6f / 3f)
+        val cellW = minOf(gridH / 4f * 1.25f, w * 0.6f / 3f)
+        // In a narrow, tall area (a phone upright) the keys don't grow much taller than wide.
+        val cellH = minOf(gridH / 4f, cellW * 1.1f)
         val gridW = cellW * 3f
         val left = (w - gridW) / 2f
+        val top = (h - cellH * 4f) / 2f
         for (i in 0 until 12) {
             val cx = left + (i % 3) * cellW
-            val cy = pad + (i / 3) * cellH
+            val cy = top + (i / 3) * cellH
             val g = minOf(cellW, cellH) * 0.06f
             keyRects[i].set(cx + g, cy + g, cx + cellW - g, cy + cellH - g)
         }
         val side = (w - gridW) / 2f
-        val bw = side * 0.8f
+        val bw = minOf(side * 0.8f, cellH * 1.6f)   // not stretched when the keypad area is wide
         val bh = minOf(h * 0.24f, bw * 1.1f)
         playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
         pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)
-        text.textSize = cellH * 0.34f
-        small.textSize = cellH * 0.16f
+        text.textSize = minOf(cellH * 0.34f, cellW * 0.5f)
+        small.textSize = minOf(cellH * 0.16f, cellW * 0.2f, bw * 0.2f)
         tiny.textSize = minOf(cellH * 0.11f, bw * 0.13f)
         for (i in 0 until 12) hitRects[i].set(keyRects[i])
     }
@@ -179,7 +181,7 @@ class KeypadView(context: Context) : View(context) {
             keyRects[i].set(x - 0.125f * cw, y - 0.08f / span * ch, x + 0.125f * cw, y + 0.08f / span * ch)
         }
         val side = cardRect.left
-        val bw = side * 0.84f
+        val bw = minOf(side * 0.84f, ch * 0.3f)
         val bh = minOf(h * 0.22f, bw * 1.1f)
         playerRect.set((side - bw) / 2f, (h - bh) / 2f, (side + bw) / 2f, (h + bh) / 2f)
         pauseRect.set(w - (side + bw) / 2f, (h - bh) / 2f, w - (side - bw) / 2f, (h + bh) / 2f)

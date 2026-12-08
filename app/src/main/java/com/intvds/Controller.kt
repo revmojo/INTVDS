@@ -23,8 +23,12 @@ object Controller {
     private var keyBits = 0      // from gamepad buttons
     private var hatBits = 0      // from the d-pad hat axes
     private var touchBits = 0    // from on-screen buttons (pause)
+    private var actionBits = 0   // from the on-screen action buttons (single-screen devices)
     private var lx = 0
     private var ly = 0
+    private var discX = 0        // from the on-screen disc, -32767..32767
+    private var discY = 0
+    private var discDown = false
     private var keypad = -1
 
     var listener: (() -> Unit)? = null
@@ -90,6 +94,44 @@ object Controller {
         push()
     }
 
+    /** The on-screen action buttons. */
+    const val ACTION_TOP = 1 shl Y      // libretro Y = Top Action Button
+    const val ACTION_LEFT = 1 shl A     // libretro A = Left Action Button
+    const val ACTION_RIGHT = 1 shl B    // libretro B = Right Action Button
+
+    @Synchronized fun setTouchActions(bits: Int) {
+        actionBits = bits and (ACTION_TOP or ACTION_LEFT or ACTION_RIGHT)
+        push()
+    }
+
+    /**
+     * The on-screen disc, as a direction: x and y from -1 to 1 (y down), or null when it isn't
+     * pressed. It goes to the core like an analog stick, which FreeIntv turns into the disc's
+     * 16 directions.
+     */
+    @Synchronized fun setTouchDisc(x: Float?, y: Float?) {
+        discDown = x != null && y != null
+        discX = if (discDown) (x!! * 32767f).toInt() else 0
+        discY = if (discDown) (y!! * 32767f).toInt() else 0
+        push()
+    }
+
+    /** Called (on the main thread) the first time a game controller is used, see [padSeen]. */
+    var onPadUsed: (() -> Unit)? = null
+
+    /** A hardware game controller has sent input since the app started. */
+    @Volatile var padSeen = false
+        private set
+
+    /** A controller was disconnected: forget [padSeen] until one is used again. */
+    fun forgetPad() { padSeen = false }
+
+    private fun sawPad() {
+        if (padSeen) return
+        padSeen = true
+        main.post { onPadUsed?.invoke() }
+    }
+
     // GUESS: Android/Xbox face-button names -> Intellivision buttons. South (A) = right action,
     // east (B) = left action, west (X) = top action, north (Y) = repeat last keypad key.
     private fun bitFor(keyCode: Int): Int = when (keyCode) {
@@ -113,6 +155,7 @@ object Controller {
     /** Returns true if the event was a controller key we handled. */
     @Synchronized fun handleKey(e: KeyEvent): Boolean {
         if (!isPad(e.source)) return false
+        if (e.device?.isVirtual == false) sawPad()
         val bit = bitFor(e.keyCode)
         if (bit < 0) {
             // Swallow L1/R1 so FreeIntv's mini keypad popup never shows; the real keypad is below.
@@ -128,6 +171,7 @@ object Controller {
 
     @Synchronized fun handleMotion(e: MotionEvent): Boolean {
         if (e.action != MotionEvent.ACTION_MOVE || !isPad(e.source)) return false
+        if (e.device?.isVirtual == false) sawPad()
         lx = (e.getAxisValue(MotionEvent.AXIS_X) * 32767f).toInt()
         ly = (e.getAxisValue(MotionEvent.AXIS_Y) * 32767f).toInt()
         val hx = e.getAxisValue(MotionEvent.AXIS_HAT_X)
@@ -140,13 +184,24 @@ object Controller {
 
     /** Clears held buttons, e.g. when the game loses the screen. */
     @Synchronized fun releaseAll() {
-        keyBits = 0; hatBits = 0; touchBits = 0; lx = 0; ly = 0; keypad = -1
+        keyBits = 0; hatBits = 0; touchBits = 0; actionBits = 0; lx = 0; ly = 0; keypad = -1
+        discX = 0; discY = 0; discDown = false
         main.removeCallbacks(delayedRelease); main.removeCallbacks(delayedPress); pendingPress = -1
         send(-1)
         push()
     }
 
-    private fun push() = Native.setPad(player, keyBits or hatBits or touchBits, lx, ly)
+    private fun push() = Native.setPad(player, keyBits or hatBits or touchBits or actionBits,
+        if (discDown) discX else lx, if (discDown) discY else ly)
+
+    /**
+     * Whether a game controller is connected: a gamepad or joystick that isn't the system's
+     * virtual keyboard. The AYN Thor's own controls count, as do Bluetooth and USB pads.
+     */
+    fun padConnected(): Boolean = InputDevice.getDeviceIds().any { id ->
+        val d = InputDevice.getDevice(id) ?: return@any false
+        !d.isVirtual && d.supportsSource(InputDevice.SOURCE_GAMEPAD) && d.supportsSource(InputDevice.SOURCE_JOYSTICK)
+    }
 
     private fun isPad(source: Int) =
         source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||

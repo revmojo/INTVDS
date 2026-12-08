@@ -8,11 +8,19 @@
 Milestone 2. The game runs on the top (default) display; a 12-key keypad runs on the
 built-in bottom display ("Screen-2") as a Presentation window owned by the game activity. (Not a
 second Activity: the Thor plays any app with an activity on the bottom screen at its separate,
-often low, bottom-screen volume.) Dual-screen only: with no second built-in
-screen the app shows a "dual-screen device required" notice.
+often low, bottom-screen volume.)
+
+Single-screen devices (foldables, phones, tablets): the game and the keypad share one window,
+split by `SplitLayout`. On a foldable half-open in tabletop posture the game is above the hinge and
+the keypad below it, like the Thor; half-open like a book, the game is left and the keypad right.
+Flat, on the cover screen or on a phone, the split follows the window's shape. The split moves live
+as the device is folded, unfolded or turned, without restarting the game. Without a game controller
+an on-screen disc and action buttons sit beside the keypad; they hide once a Bluetooth or USB
+controller is connected or used (Back › Touch controls: Auto / On / Off).
 
 **Tested only on the AYN Thor Base model.** Other Thor models and other dual-screen handhelds
-may work, but haven't been tried.
+may work, but haven't been tried. The single-screen and foldable layouts have been tried only in
+the Android emulator, not on a real foldable.
 
 ## Screenshots and video
 
@@ -31,7 +39,8 @@ the Android emulator:
 
 - `app/src/main/cpp/intvds_jni.c`: JNI frontend. Emulation thread paced by AAudio blocking writes,
   nearest-neighbour integer scaling into an ANativeWindow, controller state as atomics.
-- `app/src/main/java/com/intvds/`: `GameActivity` (top), `BottomScreen` + `KeypadView` / `GameInfoView` (bottom),
+- `app/src/main/java/com/intvds/`: `GameActivity` (top), `BottomScreen` + `SecondPane` (bottom: `KeypadView` / `GameInfoView`),
+  `SplitLayout` (one-screen split at the hinge), `TouchControls` (on-screen disc and action buttons),
   `Controller` (shared input fed by both screens), `Displays` (picks the game and keypad screens, never an external TV; `Ui` scales layouts).
 - `third_party/FreeIntv`: FreeIntv at the commit in `core/FREEINTV_COMMIT` with
   `core/patches/freeintv_intvds_keypad.patch` and `core/patches/freeintv_cart_reload.patch` applied (GPLv2 or later).
@@ -77,6 +86,8 @@ Gamepad (either screen; Thor routes it to the last-touched screen): d-pad or lef
 (stick gives 16 directions), A = right action, B = left action, X = top action, Y = last keypad key,
 Start = pause, Select = swap controllers, L2/R2 = Clear/Enter, L3/R3 = 0/5.
 Keypad screen: 12 keys, P1/P2 switch (moves gamepad and keypad together), Pause. Back opens the settings menu.
+Single-screen devices without a controller: on-screen disc (16 directions, like the left stick) and
+Top / Left / Right action buttons beside the keypad.
 
 Scraping: in the library, Back › Scrape art & info downloads box art (or the title screen) and
 game info (year, publisher, genre, players) from libretro's public databases, no account

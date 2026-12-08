@@ -56,6 +56,30 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private var keypadDisplayId = -1
     private var bottomScreen: BottomScreen? = null
 
+    /**
+     * No second screen (a foldable, a phone, a tablet): the game and the keypad share this
+     * window, split by [SplitLayout], with the keypad side in [splitPane].
+     */
+    private var singleScreen = false
+    private var split: SplitLayout? = null
+    private var splitPane: SecondPane? = null
+    private val windowInfo by lazy {
+        androidx.window.java.layout.WindowInfoTrackerCallbackAdapter(androidx.window.layout.WindowInfoTracker.getOrCreate(this))
+    }
+    private val foldListener = androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo> { info ->
+        val fold = info.displayFeatures.filterIsInstance<androidx.window.layout.FoldingFeature>().firstOrNull()
+        Log.i(TAG, "fold: ${fold?.let { "${it.state} ${it.orientation} ${it.bounds} separating=${it.isSeparating}" } ?: "none"}")
+        split?.fold = fold
+    }
+    private val padListener = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = updateTouchControls()
+        override fun onInputDeviceChanged(deviceId: Int) = updateTouchControls()
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            if (!Controller.padConnected()) Controller.forgetPad()
+            updateTouchControls()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = WeakReference(this)
@@ -66,15 +90,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val here = display!!
         val roles = Displays.roles(this)
         if (roles == null) {
-            showNotice(
-                "Dual-screen device required",
-                "INTVDS puts the Intellivision keypad on a second built-in screen, and this device " +
-                    "doesn't have one. It is made for dual-screen handhelds such as the AYN Thor."
-            )
-            return
+            // One screen (a foldable, a phone): the game and the keypad share it.
+            singleScreen = true
+            Log.i(TAG, "single screen: game and keypad share ${here.name}")
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            splitPane = SecondPane(this, this)
+            Controller.onPadUsed = ::updateTouchControls
+            getSystemService(android.hardware.input.InputManager::class.java).registerInputDeviceListener(padListener, null)
+            updateTouchControls()
         }
         // Opened on the keypad screen (or a smaller one): reopen on the game screen. Once only, so a device that won't move us can't loop.
-        if (roles.game.displayId != here.displayId && !intent.getBooleanExtra(EXTRA_MOVED, false)) {
+        if (roles != null && roles.game.displayId != here.displayId && !intent.getBooleanExtra(EXTRA_MOVED, false)) {
             Log.i(TAG, "moving to display ${roles.game.displayId} (${roles.game.name})")
             val again = Intent(intent).putExtra(EXTRA_MOVED, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -82,8 +108,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             startActivity(again, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(roles.game.displayId).toBundle())
             return
         }
-        keypadDisplayId = roles.keypad.displayId
-        Log.i(TAG, "game on ${here.name} (${Displays.type(here)}), keypad on display $keypadDisplayId")
+        if (roles != null) {
+            keypadDisplayId = roles.keypad.displayId
+            Log.i(TAG, "game on ${here.name} (${Displays.type(here)}), keypad on display $keypadDisplayId")
+        }
 
         val fromIntent = intent.getStringExtra(EXTRA_ROM)   // adb testing: an absolute path
         if (fromIntent != null) {
@@ -117,8 +145,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val req: Int = 0,
     )
 
-    private val steps = listOf(
-        Step("Welcome to INTVDS", "Intellivision on two screens: the game on top, the keypad and overlay below.\n\n" +
+    private val steps by lazy { listOf(
+        Step("Welcome to INTVDS", (if (singleScreen) "Intellivision with its keypad: the game on one half of the screen, the keypad and overlay on the other."
+            else "Intellivision on two screens: the game on top, the keypad and overlay below.") + "\n\n" +
             "INTVDS doesn't include the BIOS or any games. The next steps point it at your folders. Only the first " +
             "two are needed, and you can change them later under Back › Folders.", optional = false),
         Step("BIOS", "Choose the folder that holds the Intellivision BIOS files exec.bin and grom.bin.",
@@ -136,7 +165,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         Step("ScreenScraper", "Optional. With a free screenscraper.fr account, scraping also fetches game " +
             "descriptions and art or manuals libretro doesn't have.", optional = true),
         Step("All set", "", optional = false),
-    )
+    ) }
 
     /** Status line for a step, and whether it is satisfied (shown in gold). */
     private fun stepStatus(i: Int): Pair<String, Boolean> {
@@ -258,15 +287,20 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val root = FrameLayout(this).apply {
             setBackgroundColor(BG)
             setPadding(0, d(64), 0, d(64))   // keeps the card off the top and bottom of the screen
-            addView(card, FrameLayout.LayoutParams(minOf(d(1240), (resources.displayMetrics.widthPixels * 0.92f).toInt()), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(card, FrameLayout.LayoutParams(minOf(d(1240), (Ui.gameWidth(this@GameActivity) * 0.92f).toInt()), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         hideSystemBars()
-        setContentView(root)
+        // On one screen the game half can be short (a foldable in tabletop), so the card scrolls.
+        setContentView(if (!singleScreen) root else android.widget.ScrollView(this).apply {
+            setBackgroundColor(BG)
+            isFillViewport = true
+            addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        })
         wizardStep = i   // setContentView paths may reset it
         showKeypad()
-        bottomScreen?.refresh()
+        refreshPane()
         (if (canGo && firstFocus == null) next else firstFocus ?: next).requestFocus()
-        bottomScreen?.refresh()
+        refreshPane()
     }
 
     /** A setup button: gold when it's the main action, outlined otherwise; a shining ring when focused. */
@@ -301,7 +335,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun showSetup() {
         library = null
         wizardStep = -1
-        bottomScreen?.refresh()   // the setup animation, if it was showing, gives way
+        refreshPane()   // the setup animation, if it was showing, gives way
         val bios = folders.get(Folders.Kind.BIOS)
         val roms = folders.get(Folders.Kind.ROMS)
         val biosOk = folders.biosReady()
@@ -536,7 +570,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     selectedArt = uri
                     selectedInfo = scrapedInfo[e.name]?.line()?.ifEmpty { null }
                     selectedScreens = Scraper(this).screens(Folders.displayName(e))
-                    bottomScreen?.refresh()
+                    refreshPane()
                 }, filterLabel(filter), {
                     // Counted when the menu opens, so favourites changed since are included.
                     val counts = categories.values.groupingBy { it }.eachCount()
@@ -559,7 +593,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     view.focusContent()
                 }
                 showKeypad()
-                bottomScreen?.refresh()
+                refreshPane()
             }
         }.start()
     }
@@ -603,7 +637,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         running = true
         Log.i(TAG, "started ${rom.name}, keypad display $keypadDisplayId")
         showKeypad()
-        bottomScreen?.refresh()
+        refreshPane()
     }
 
     /** Puts the keypad (or, in the library, the selected game) on the bottom display. */
@@ -617,6 +651,46 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             Log.e(TAG, "can't show the keypad on display $keypadDisplayId", e)
             bottomScreen = null
         }
+    }
+
+    /** Matches the keypad screen (or, on one screen, the keypad half) to what the game screen shows. */
+    private fun refreshPane() {
+        bottomScreen?.refresh()
+        splitPane?.refresh()
+    }
+
+    private val paneZoomed get() = bottomScreen?.zoomed == true || splitPane?.zoomed == true
+
+    /**
+     * On screen controls: "auto" (shown unless a game controller is connected or has been used),
+     * "on" or "off". Only for single-screen devices; the Thor has its own controls.
+     */
+    private var touchSetting: String
+        get() = getSharedPreferences("settings", MODE_PRIVATE).getString("touch_controls", "auto") ?: "auto"
+        set(v) {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putString("touch_controls", v).apply()
+            updateTouchControls()
+        }
+
+    private fun updateTouchControls() {
+        val pane = splitPane ?: return
+        pane.touchControls = when (touchSetting) {
+            "on" -> true
+            "off" -> false
+            else -> !Controller.padConnected() && !Controller.padSeen
+        }
+    }
+
+    /** The split moved (folded, unfolded, turned): lay out the library or setup again for the new size. */
+    private fun areasChanged() {
+        if (running || isFinishing) return
+        if (library != null) { library?.let { libraryPos = it.current }; showLibrary() }
+        else if (wizardStep >= 0) showWizard(wizardStep)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (singleScreen) windowInfo.addWindowLayoutInfoListener(this, mainExecutor, foldListener)
     }
 
     private fun hideKeypad() {
@@ -644,6 +718,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         super.onStop()
         // The game left the screen: close the keypad too. It comes back in onResume.
         hideKeypad()
+        if (singleScreen) { windowInfo.removeWindowLayoutInfoListener(foldListener); Controller.setKeypad(-1) }
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
@@ -660,6 +735,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             running = false
         }
         if (current?.get() === this) current = null
+        if (singleScreen) {
+            getSystemService(android.hardware.input.InputManager::class.java).unregisterInputDeviceListener(padListener)
+            if (Controller.onPadUsed == (::updateTouchControls)) Controller.onPadUsed = null
+        }
     }
 
     // ---------- settings menu (the handheld's Back button) ----------
@@ -670,7 +749,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     /** Every screen goes under the settings drawer, so the menu can open over any of them. */
     override fun setContentView(view: View) {
-        val root = screenRoot ?: FrameLayout(this).also { screenRoot = it; super.setContentView(it) }
+        val root = screenRoot ?: FrameLayout(this).also {
+            screenRoot = it
+            val pane = splitPane
+            if (pane == null) super.setContentView(it)
+            else super.setContentView(SplitLayout(this, it, pane).also { s -> split = s; s.onAreasChanged = ::areasChanged })
+        }
         manualView?.close()
         root.removeAllViews()
         drawer.dismissNow()
@@ -730,7 +814,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val on = !MyGames.isFavorite(this, e.name)
         MyGames.setFavorite(this, e.name, on)
         library?.setFavorite(e, on)
-        bottomScreen?.refresh()
+        refreshPane()
         toast(if (on) "Added to favorites" else "Removed from favorites")
     }
 
@@ -745,7 +829,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         }
 
     fun toggleMenu() {
-        if (keypadDisplayId < 0) { finish(); return }   // the "dual-screen required" notice
+        if (keypadDisplayId < 0 && !singleScreen) { finish(); return }
         if (drawer.isOpen) { drawer.close(); return }
         if (running) { Controller.releaseAll(); Native.setPaused(true) }   // the game waits under the menu
         val items = ArrayList<SettingsDrawer.Item>()
@@ -779,6 +863,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             pictureMode = all[(pictureMode.ordinal + 1) % all.size]
             drawer.close()
             toast("Picture: ${pictureMode.label}")
+        }
+        if (singleScreen) items += SettingsDrawer.Item("Touch controls: ${when (touchSetting) {
+            "on" -> "On"; "off" -> "Off"; else -> "Auto"
+        }}") {
+            touchSetting = when (touchSetting) { "auto" -> "on"; "on" -> "off"; else -> "auto" }
+            drawer.close()
+            toast(when (touchSetting) {
+                "on" -> "Touch controls on"
+                "off" -> "Touch controls off"
+                else -> "Touch controls: shown unless a game controller is in use"
+            })
         }
         items += SettingsDrawer.Item("Folders") { closeGame(toLibrary = false); showSetup() }
         items += SettingsDrawer.Item("About & licences") { showAbout() }
@@ -906,7 +1001,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             Native.setSurface(null)
             Native.stop()
             running = false
-            bottomScreen?.refresh()
+            refreshPane()
         }
         if (toLibrary) showLibrary()
     }
@@ -924,8 +1019,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         manualView?.let { return it.handleKey(event) }
         if (menuOpen) return drawer.handleKey(event)
         // A cover or screenshot open full-screen on the bottom screen: any button closes it.
-        if (!running && bottomScreen?.zoomed == true) {
-            if (event.action == KeyEvent.ACTION_UP) bottomScreen?.closeZoom()
+        if (!running && paneZoomed) {
+            if (event.action == KeyEvent.ACTION_UP) { bottomScreen?.closeZoom(); splitPane?.closeZoom() }
             return true
         }
         if (!running && event.keyCode == KeyEvent.KEYCODE_BUTTON_X && library?.parent != null) {
