@@ -21,8 +21,8 @@ android {
         applicationId = "com.intvds"
         minSdk = 33          // AYN Thor runs Android 13
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2-m2"
+        versionCode = 2
+        versionName = "0.3"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=none") } }
         buildConfigField("String", "SS_DEVID", "\"${localProp("screenscraper.devid")}\"")
